@@ -178,7 +178,7 @@
 
 ### T08 `index.ts` 扩展装配与命令注册
 
-- 状态：`[待标注]`
+- 状态：`已完成`
 - 依赖：T02 ~ T07
 - 工作项：
   - 导出默认 extension factory `(pi: ExtensionAPI) => void`。
@@ -188,8 +188,8 @@
   - 注册 `/handoff-settings` 命令：`getConfig` 使用 `controller.getConfig() ?? DEFAULT_HANDOFF_CONFIG`；`saveConfig` 先 `writeHandoffConfig(next)`，成功后再 `controller.updateConfig(next)`。
 - 交付物：`src/index.ts` 与集成测试（可并入 `test/handoff-controller.test.ts` 或单独 `test/index.test.ts`）。
 - 测试用例：见 TC-IDX-01 ~ TC-IDX-04。
-- 测试结果：`[待回填]`
-- 验收结果：`[待回填]`
+- 测试结果：通过。单元测试 `test/index.test.ts`（4 项）覆盖 `TC-IDX-01` ~ `TC-IDX-04` 全部通过；全量单元测试 80 项通过；端到端 `test/e2e/t08-index.e2e.test.ts`（2 项）通过（以 `src/index.ts` 作为实际扩展入口在真实 Pi 中完成工具调用触发自动 handoff，并在真实 TUI 中通过 `/handoff-settings` 修改阈值落盘）。记录见 `.verify/records/T08/unit.log`、`.verify/records/T08/e2e.log`。
+- 验收结果：通过。默认导出扩展工厂；注册 `handoff_summary` 工具并绑定 `onSummaryCaptured`；7 个事件处理器与 controller 对应；仅注册 `/handoff` 与 `/handoff-settings` 两个命令；设置保存回调先写文件成功再 `controller.updateConfig`，写文件失败时抛出并保持内存配置不变。
 
 ### T09 文档与安装说明
 
@@ -335,10 +335,10 @@
 
 | 用例 ID | 场景与步骤 | 预期结果 | 测试方式 | 测试结果 |
 |---|---|---|---|---|
-| TC-IDX-01 | 调用 extension factory | 注册 `handoff_summary` 工具、`/handoff`、`/handoff-settings` 及全部事件处理器 | `test/index.test.ts` | `[待回填]` |
-| TC-IDX-02 | `handoff_summary` 捕获回调 | controller 收到捕获的 `summary` | `test/index.test.ts` | `[待回填]` |
-| TC-IDX-03 | `/handoff-settings` 保存回调 | 先调用 `writeHandoffConfig`，成功后才调用 `controller.updateConfig` | `test/index.test.ts` | `[待回填]` |
-| TC-IDX-04 | `/handoff-settings` 写文件失败 | 抛出/显示错误，`controller.updateConfig` 不被调用 | `test/index.test.ts` | `[待回填]` |
+| TC-IDX-01 | 调用 extension factory | 注册 `handoff_summary` 工具、`/handoff`、`/handoff-settings` 及全部事件处理器 | `test/index.test.ts` | 通过 |
+| TC-IDX-02 | `handoff_summary` 捕获回调 | controller 收到捕获的 `summary` | `test/index.test.ts` | 通过 |
+| TC-IDX-03 | `/handoff-settings` 保存回调 | 先调用 `writeHandoffConfig`，成功后才调用 `controller.updateConfig` | `test/index.test.ts` | 通过 |
+| TC-IDX-04 | `/handoff-settings` 写文件失败 | 抛出/显示错误，`controller.updateConfig` 不被调用 | `test/index.test.ts` | 通过 |
 
 ## 4. 验收标准
 
