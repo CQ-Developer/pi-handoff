@@ -76,6 +76,17 @@ export function tmuxCapturePane(socket: string, name: string): string {
   return result.stdout;
 }
 
+export function tmuxResizeWindow(socket: string, name: string, width: number, height: number): void {
+  const result = spawnSync(
+    "tmux",
+    ["-L", socket, "resize-window", "-t", name, "-x", String(width), "-y", String(height)],
+    { encoding: "utf8" },
+  );
+  if (result.status !== 0) {
+    throw new Error(`tmux resize-window failed: ${result.stderr || result.stdout}`);
+  }
+}
+
 export function tmuxKillServer(socket: string): void {
   spawnSync("tmux", ["-L", socket, "kill-server"], { encoding: "utf8" });
 }

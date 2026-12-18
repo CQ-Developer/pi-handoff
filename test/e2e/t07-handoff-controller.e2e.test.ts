@@ -65,6 +65,15 @@ describe("T07 controller e2e: real Pi auto handoff flows", () => {
       function: { name: "handoff_summary" },
     });
     expect(JSON.stringify(summaryRequest.messages)).toContain("echo hi");
+    const summaryMessages = summaryRequest.messages;
+    const lastSummaryMessage = summaryMessages[summaryMessages.length - 1];
+    expect(lastSummaryMessage.role).toBe("user");
+    expect(userMessageText(lastSummaryMessage.content)).toContain("Review the entire conversation");
+    expect(
+      summaryMessages.some(
+        (message: any) => message.role === "tool" && JSON.stringify(message.content).includes("hi"),
+      ),
+    ).toBe(true);
 
     const newSessionRequest = env.server.requests[2];
     const userMessages = newSessionRequest.messages.filter((message: any) => message.role === "user");

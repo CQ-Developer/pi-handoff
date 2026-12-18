@@ -220,9 +220,25 @@ export class HandoffController {
     return forceSummaryToolChoice(api, event.payload);
   }
 
-  async onAgentSettled(event: AgentSettledEvent, _ctx: ExtensionContext): Promise<void> {
+  private summaryResponseFailed(ctx: ExtensionContext): boolean {
+    const entries = typeof ctx.sessionManager?.getBranch === "function" ? ctx.sessionManager.getBranch() : [];
+    for (let index = entries.length - 1; index >= 0; index--) {
+      const entry = entries[index] as {
+        type?: string;
+        message?: { role?: string; stopReason?: string };
+      };
+      if (entry.type === "message" && entry.message?.role === "assistant") {
+        const stopReason = entry.message.stopReason;
+        return stopReason === "error" || stopReason === "aborted" || stopReason === "length";
+      }
+    }
+    return false;
+  }
+
+  async onAgentSettled(event: AgentSettledEvent, ctx: ExtensionContext): Promise<void> {
     if (this.state !== "summaryPending" && this.state !== "summarizing") return;
-    const success = !event.aborted && this.summaryToolResult !== undefined;
+    const success =
+      !event.aborted && this.summaryToolResult !== undefined && !this.summaryResponseFailed(ctx);
     this.state = "finalizing";
     this.pendingInternalAction = success ? "finalize-success" : "finalize-failure";
     this.pi.sendUserMessage("/handoff", { expandPromptTemplates: true });

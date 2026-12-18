@@ -341,7 +341,7 @@ class HandoffController {
 - `onMessageEnd`：在总结期间识别 `summary_prompt` 用户消息，持久化前记录 `preSummaryLeafId`，切换到 `summarizing`。
 - `onBeforeProviderRequest`：处于 `summarizing` 时调用 `providers.forceSummaryToolChoice(ctx.model.api, event.payload)`。
 - `onSummaryCaptured`：由 `handoff_summary` 工具执行成功后回调，记录 `summaryToolResult`。
-- `onAgentSettled`：最终成功/失败判定，设置 `pendingInternalAction` 并调度内部 `/handoff`。
+- `onAgentSettled`：最终成功/失败判定（无 `summary_result`、`aborted`、或最近 assistant 消息 `stopReason` 为 `error` / `aborted` / `length` 均视为失败），设置 `pendingInternalAction` 并调度内部 `/handoff`。
 - `onHandoffCommand`：优先消费 `pendingInternalAction`（启动空闲总结 / 创建新会话 / 失败回退），否则处理用户手动 `/handoff`。
 - `onSessionShutdown`：清理内存状态。
 - `getConfig` / `updateConfig` 供 `/handoff-settings` 获取与更新内存配置（`updateConfig` 只更新内存，不写文件）。

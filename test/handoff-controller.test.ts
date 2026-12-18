@@ -517,6 +517,25 @@ describe("message_end, provider payload, and settle handling (TC-CTL-10 ~ TC-CTL
     expect(aborted.ctx.navigateTree).toHaveBeenCalled();
     expect(aborted.ctx.newSession).not.toHaveBeenCalled();
     expect(aborted.controller.getState()).toBe("idle");
+
+    const truncated = await startDefault({
+      branchEntries: [
+        {
+          type: "message",
+          message: { role: "assistant", content: [], stopReason: "length" },
+        },
+      ],
+    });
+    await beginToolSummary(truncated.controller, truncated.ctx, truncated.pi);
+    truncated.controller.onSummaryCaptured("partial doc");
+    await truncated.controller.onAgentSettled(
+      { type: "agent_settled", aborted: false } as any,
+      truncated.ctx,
+    );
+    await truncated.controller.onHandoffCommand("", truncated.ctx);
+    expect(truncated.ctx.navigateTree).toHaveBeenCalled();
+    expect(truncated.ctx.newSession).not.toHaveBeenCalled();
+    expect(truncated.controller.getState()).toBe("idle");
   });
 });
 

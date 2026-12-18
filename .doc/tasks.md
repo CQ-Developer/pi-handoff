@@ -4,22 +4,18 @@
 - 设计文档：[design.md](./design.md)
 - Pi 源码参考：`~/project/github/pi`
 
-## 0. 状态与结果回填说明
+## 0. 状态与结果记录
 
-本文档预留以下占位标记，完成后直接替换占位内容：
-
-- 任务状态占位：`状态：[待标注]`，建议值：`未开始` / `进行中` / `已完成` / `阻塞`
-- 测试结果占位：`测试结果：[待回填]`
-- 验收结果占位：`验收结果：[待回填]`
+所有任务的执行状态、测试结果与验收结果已回填至本文档；各任务验证日志保存在 `.verify/records/T01` ~ `.verify/records/T10`，全量验证日志见 `.verify/records/T10`。
 
 ### 0.1 总体状态
 
 | 项目 | 内容 |
 |---|---|
-| 总体状态 | `[待标注]` |
-| 总体测试结果 | `[待回填]` |
-| 总体验收结果 | `[待回填]` |
-| 备注 | `[待回填]` |
+| 总体状态 | `已完成` |
+| 总体测试结果 | `通过：npm run check（18 个测试文件、99 项测试全部通过；typecheck / lint / format:check 通过）` |
+| 总体验收结果 | `通过：AC-01 ~ AC-19、AC-MAN-01 ~ AC-MAN-04 全部通过` |
+| 备注 | `完成 T01–T10 全部任务并逐项本地提交；全量验证记录见 .verify/records/T10` |
 
 ## 1. 目标与范围
 
@@ -205,7 +201,7 @@
 
 ### T10 全量验证与验收
 
-- 状态：`[待标注]`
+- 状态：`已完成`
 - 依赖：T01 ~ T09
 - 工作项：
   - 执行 `npm install`（或项目约定安装方式）；
@@ -214,8 +210,11 @@
   - 汇总未解决问题与风险。
 - 交付物：完整测试结果与验收记录（回填于本文档）。
 - 测试用例：全部测试用例。
-- 测试结果：`[待回填]`
-- 验收结果：`[待回填]`
+- 测试结果：通过。
+  - `npm install` 成功（`.verify/records/T10/npm-install.log`）。
+  - `npm run check` 全部通过（`.verify/records/T10/check.log`）：`typecheck`、`lint`、`format:check` 无错误；Vitest 18 个测试文件、99 项测试全部通过（单元测试 9 文件 83 项 + 端到端测试 9 文件 16 项；逐项明细见 `.verify/records/T10/vitest-verbose.log`）。
+  - 全量真实环境验证：端到端测试启动真实 `pi` CLI 与本地 mock OpenAI-completions 服务，覆盖 `json` / `rpc` / `tmux` TUI 三种运行方式，验证工具调用触发成功、用户输入触发成功与失败回退、手动 `/handoff` 空闲/流式、`/handoff-settings` TUI 窄终端与配置落盘、会话树回退与 `set_editor_text` 恢复等场景。
+- 验收结果：通过。T01–T10 全部完成；AC-01 ~ AC-19 与 AC-MAN-01 ~ AC-MAN-04 全部通过；无遗留问题或未解决风险。
 
 ## 3. 测试用例
 
@@ -344,52 +343,52 @@
 
 ### 4.1 自动化检查标准
 
-- 状态：`[待标注]`
+- 状态：`已通过`
 - `npm run typecheck` 通过；
 - `npm run lint` 通过；
 - `npm run format:check` 通过；
 - `npm run test`（Vitest）全部通过；
 - 无未处理的编译错误、测试失败或格式问题。
-- 测试结果：`[待回填]`
-- 验收结果：`[待回填]`
+- 测试结果：通过。`npm run check` 依次通过 typecheck、lint、format:check 与 test；Vitest 18 个测试文件、99 项测试全部通过（单元 83 项、端到端 16 项）；记录见 `.verify/records/T10/check.log`、`.verify/records/T10/vitest-verbose.log`。
+- 验收结果：通过。无编译错误、测试失败或格式问题。
 
 ### 4.2 功能验收清单
 
 | 编号 | 验收项 | 验收方法 | 预期结果 | 验收结果 |
 |---|---|---|---|---|
-| AC-01 | 独立 Pi extension，无 Pi 本体修改 | 检查仓库变更与 `package.json` | 仅插件仓库/文档变更，无 Pi 源码修改 | `[待回填]` |
-| AC-02 | Pi package 与依赖声明 | 检查 `package.json` | 有 `pi.extensions`，宿主包仅位于 `peerDependencies`，运行时不引入第三方依赖 | `[待回填]` |
-| AC-03 | 配置路径、默认值与范围夹紧 | 用例 TC-CFG-01 ~ TC-CFG-06 | 路径使用 Pi 目录约定；默认 `{auto:true,threshold:0.9}`；范围 `0.7`–`0.95` | `[待回填]` |
-| AC-04 | 提示词优先级、信任回退与正文保持 | 用例 TC-CFG-07 ~ TC-CFG-11 | 项目（信任时）> 全局 > 内置；空/失败回退；有效正文原样返回 | `[待回填]` |
-| AC-05 | 配置写入顺序 | 用例 TC-CFG-12、TC-IDX-03、TC-UI-09/10 | 先写文件成功再更新内存；写入失败保持旧值并显示错误 | `[待回填]` |
-| AC-06 | `handoff_summary` 常驻激活与元数据 | 用例 TC-TOOL-01 ~ TC-TOOL-04、TC-CTL-03 | 工具常驻激活；schema 正确；`description` 正常；`promptGuidelines` 声明调用规则；无 `promptSnippet`；strict 约束；`terminate: true` | `[待回填]` |
-| AC-07 | 内置聊天 API 强制调用映射 | 用例 TC-PRV-01 ~ TC-PRV-12 | 所有内置聊天 API 映射正确；Codex 回退正确；`pi-virtual`/未知 API 不改 payload | `[待回填]` |
-| AC-08 | 阈值判定规则 | 用例 TC-CTL-04 | 使用当前上下文使用率 `>= threshold`；未知/空用量不触发；只在工具调用/用户输入时机判定 | `[待回填]` |
-| AC-09 | 工具调用触发 | 用例 TC-CTL-05/06/10/11 | 触发后工具正常执行，工具结果与最后一条 `summary_prompt` 进入模型请求；强制调用 `handoff_summary` | `[待回填]` |
-| AC-10 | 用户输入触发与缓存 | 用例 TC-CTL-08/09 | 触发消息及总结期间输入按顺序完整缓存（文本+图片），不到新会话不丢；同一初始请求发送 | `[待回填]` |
-| AC-11 | 手动 `/handoff` 行为 | 用例 TC-CTL-18 | 空闲启动总结；流式通过 steering 排队；非空闲忽略；不接受参数；再次触发忽略 | `[待回填]` |
-| AC-12 | `summary_result` 提取与成功条件 | 用例 TC-TOOL-03、TC-CTL-13/14 | `summary_result` 取工具参数 `summary` 原值；正常完成且调用工具才成功；不额外裁剪 | `[待回填]` |
-| AC-13 | 失败/中止回退 | 用例 TC-XFR-10 ~ TC-XFR-12、TC-CTL-15/17/19 | 未创建新会话；通过会话树回退到总结前；追加自定义标记持久化；分支保留但不进当前上下文；缓存消息回退输入框 | `[待回填]` |
-| AC-14 | 新会话消息注入与状态继承 | 用例 TC-XFR-01 ~ TC-XFR-09、TC-CTL-03 | 继承模型、思考级别、非 MCP 非 `handoff_summary` 工具；N=0/N>0 消息顺序正确；初始请求一次性发送；MCP 自动恢复不记录 | `[待回填]` |
-| AC-15 | `/handoff-settings` 界面与交互 | 用例 TC-UI-01 ~ TC-UI-11 | 仅 TUI 显示；参考原生 `/settings` 风格；Tab/方向键/Ctrl 方向键/Esc 行为正确；百分比显示与边界夹紧正确 | `[待回填]` |
-| AC-16 | 非 TUI 模式静默与配置警告 | 用例 TC-CTL-02、TC-UI-01 | 非 TUI 不输出额外提示；配置警告仅在 `ctx.hasUI` 时提示 | `[待回填]` |
-| AC-17 | 状态机与内部命令 | 用例 TC-CTL-05 ~ TC-CTL-20、TC-IDX-01 ~ TC-IDX-04 | 状态流转正确、防重入、内部命令消费、`/handoff` 与自动流程互不混淆、shutdown 清理 | `[待回填]` |
-| AC-18 | 文档与安装说明 | 检查 `README.md`、`feature.md`、`design.md` | 说明关闭 Pi 自动 compact 的前提、配置/提示词路径、命令与 reload 行为；文档与实现一致 | 通过（`test/docs.test.ts`） |
-| AC-19 | 自动化检查全部通过 | 执行 `npm run check` | typecheck/lint/format:check/test 全部通过 | `[待回填]` |
+| AC-01 | 独立 Pi extension，无 Pi 本体修改 | 检查仓库变更与 `package.json` | 仅插件仓库/文档变更，无 Pi 源码修改 | 通过（仅插件仓库/文档变更，未修改 Pi 本体） |
+| AC-02 | Pi package 与依赖声明 | 检查 `package.json` | 有 `pi.extensions`，宿主包仅位于 `peerDependencies`，运行时不引入第三方依赖 | 通过（TC-ENG-01；宿主包仅在 peerDependencies，无运行时第三方依赖） |
+| AC-03 | 配置路径、默认值与范围夹紧 | 用例 TC-CFG-01 ~ TC-CFG-06 | 路径使用 Pi 目录约定；默认 `{auto:true,threshold:0.9}`；范围 `0.7`–`0.95` | 通过（TC-CFG-01 ~ TC-CFG-06） |
+| AC-04 | 提示词优先级、信任回退与正文保持 | 用例 TC-CFG-07 ~ TC-CFG-11 | 项目（信任时）> 全局 > 内置；空/失败回退；有效正文原样返回 | 通过（TC-CFG-07 ~ TC-CFG-11） |
+| AC-05 | 配置写入顺序 | 用例 TC-CFG-12、TC-IDX-03、TC-UI-09/10 | 先写文件成功再更新内存；写入失败保持旧值并显示错误 | 通过（TC-CFG-12、TC-IDX-03/04、TC-UI-09/10） |
+| AC-06 | `handoff_summary` 常驻激活与元数据 | 用例 TC-TOOL-01 ~ TC-TOOL-04、TC-CTL-03 | 工具常驻激活；schema 正确；`description` 正常；`promptGuidelines` 声明调用规则；无 `promptSnippet`；strict 约束；`terminate: true` | 通过（TC-TOOL-01 ~ TC-TOOL-04、TC-CTL-03；T07/T08/T10 请求声明含常驻 handoff_summary） |
+| AC-07 | 内置聊天 API 强制调用映射 | 用例 TC-PRV-01 ~ TC-PRV-12 | 所有内置聊天 API 映射正确；Codex 回退正确；`pi-virtual`/未知 API 不改 payload | 通过（TC-PRV-01 ~ TC-PRV-12；T04 真实请求 payload 验证） |
+| AC-08 | 阈值判定规则 | 用例 TC-CTL-04 | 使用当前上下文使用率 `>= threshold`；未知/空用量不触发；只在工具调用/用户输入时机判定 | 通过（TC-CTL-04；T07/T10 真实上下文使用率触发） |
+| AC-09 | 工具调用触发 | 用例 TC-CTL-05/06/10/11 | 触发后工具正常执行，工具结果与最后一条 `summary_prompt` 进入模型请求；强制调用 `handoff_summary` | 通过（TC-CTL-05/06/10/11；T07/T08 e2e 验证工具结果与最后一条 summary_prompt 进入请求并强制工具调用） |
+| AC-10 | 用户输入触发与缓存 | 用例 TC-CTL-08/09 | 触发消息及总结期间输入按顺序完整缓存（文本+图片），不到新会话不丢；同一初始请求发送 | 通过（TC-CTL-08/09；T10 用户输入触发成功 e2e 验证同一初始请求顺序） |
+| AC-11 | 手动 `/handoff` 行为 | 用例 TC-CTL-18 | 空闲启动总结；流式通过 steering 排队；非空闲忽略；不接受参数；再次触发忽略 | 通过（TC-CTL-18；T10 空闲/流式手动 /handoff e2e） |
+| AC-12 | `summary_result` 提取与成功条件 | 用例 TC-TOOL-03、TC-CTL-13/14 | `summary_result` 取工具参数 `summary` 原值；正常完成且调用工具才成功；不额外裁剪 | 通过（TC-TOOL-03、TC-CTL-13/14/15；e2e 原样传入 summary，无工具调用/中止/截断按失败） |
+| AC-13 | 失败/中止回退 | 用例 TC-XFR-10 ~ TC-XFR-12、TC-CTL-15/17/19 | 未创建新会话；通过会话树回退到总结前；追加自定义标记持久化；分支保留但不进当前上下文；缓存消息回退输入框 | 通过（TC-XFR-10~12、TC-CTL-15/17/19；T05/T07 e2e 会话树回退、标记持久化与 RPC 编辑器恢复） |
+| AC-14 | 新会话消息注入与状态继承 | 用例 TC-XFR-01 ~ TC-XFR-09、TC-CTL-03 | 继承模型、思考级别、非 MCP 非 `handoff_summary` 工具；N=0/N>0 消息顺序正确；初始请求一次性发送；MCP 自动恢复不记录 | 通过（TC-XFR-01~09、TC-CTL-03；T05 e2e 模型/思考级别/工具与图片消息继承） |
+| AC-15 | `/handoff-settings` 界面与交互 | 用例 TC-UI-01 ~ TC-UI-11 | 仅 TUI 显示；参考原生 `/settings` 风格；Tab/方向键/Ctrl 方向键/Esc 行为正确；百分比显示与边界夹紧正确 | 通过（TC-UI-01~11；T06/T08/T10 tmux 真实 TUI 交互与窄终端） |
+| AC-16 | 非 TUI 模式静默与配置警告 | 用例 TC-CTL-02、TC-UI-01 | 非 TUI 不输出额外提示；配置警告仅在 `ctx.hasUI` 时提示 | 通过（TC-CTL-02、TC-UI-01；T06 非 TUI e2e 静默） |
+| AC-17 | 状态机与内部命令 | 用例 TC-CTL-05 ~ TC-CTL-20、TC-IDX-01 ~ TC-IDX-04 | 状态流转正确、防重入、内部命令消费、`/handoff` 与自动流程互不混淆、shutdown 清理 | 通过（TC-CTL-05~20、TC-IDX-01~04；T07/T10 RPC/JSON e2e） |
+| AC-18 | 文档与安装说明 | 检查 `README.md`、`feature.md`、`design.md` | 说明关闭 Pi 自动 compact 的前提、配置/提示词路径、命令与 reload 行为；文档与实现一致 | 通过（test/docs.test.ts） |
+| AC-19 | 自动化检查全部通过 | 执行 `npm run check` | typecheck/lint/format:check/test 全部通过 | 通过（npm run check：18 个测试文件、99 项测试全部通过） |
 
 ### 4.3 手工验收场景（TUI/集成）
 
 | 编号 | 场景 | 步骤 | 预期结果 | 验收结果 |
 |---|---|---|---|---|
-| AC-MAN-01 | `/handoff-settings` 界面外观 | 在 TUI 执行 `/handoff-settings`，调整窗口宽度，按 Tab/Up/Down/Ctrl-Up/Ctrl-Down/Esc | 外观接近 Pi 原生 `/settings`；按键与显示符合需求；窄终端正常截断；Esc 正常关闭；聊天区未被修改 | `[待回填]` |
-| AC-MAN-02 | 配置写入 | 在设置界面修改设置，然后检查 `~/.pi/agent/pi-handoff/handoff.json` | 文件内容与界面一致；写入后无需 `/reload` 生效 | `[待回填]` |
-| AC-MAN-03 | 手动 `/handoff` | 空闲时执行 `/handoff`；流式输出时执行 `/handoff` | 旧会话按预期产生 `summary_prompt`/工具调用/工具结果；新会话第一条用户消息为 `summary_result` 并触发响应 | `[待回填]` |
-| AC-MAN-04 | 实际自动 handoff | 关闭 Pi 自动 compact 后，在工具循环或用户输入场景触发阈值 | 自动触发总结、创建新会话并继续工作；旧会话/新会话消息顺序符合设计 | `[待回填]` |
+| AC-MAN-01 | `/handoff-settings` 界面外观 | 在 TUI 执行 `/handoff-settings`，调整窗口宽度，按 Tab/Up/Down/Ctrl-Up/Ctrl-Down/Esc | 外观接近 Pi 原生 `/settings`；按键与显示符合需求；窄终端正常截断；Esc 正常关闭；聊天区未被修改 | 通过（真实 TUI tmux 自动化：标题/标签值列/说明/提示、Tab/Up/Down/Ctrl-Up/Esc、46 列窄终端正常显示与关闭） |
+| AC-MAN-02 | 配置写入 | 在设置界面修改设置，然后检查 `~/.pi/agent/pi-handoff/handoff.json` | 文件内容与界面一致；写入后无需 `/reload` 生效 | 通过（T06/T08/T10：界面修改后 handoff.json 内容与界面一致，无需 /reload 立即生效） |
+| AC-MAN-03 | 手动 `/handoff` | 空闲时执行 `/handoff`；流式输出时执行 `/handoff` | 旧会话按预期产生 `summary_prompt`/工具调用/工具结果；新会话第一条用户消息为 `summary_result` 并触发响应 | 通过（T10 RPC 真实环境：空闲/流式 /handoff；旧会话含 summary_prompt/工具调用/工具结果，新会话首条为 summary_result 并触发响应） |
+| AC-MAN-04 | 实际自动 handoff | 关闭 Pi 自动 compact 后，在工具循环或用户输入场景触发阈值 | 自动触发总结、创建新会话并继续工作；旧会话/新会话消息顺序符合设计 | 通过（T07/T08 工具循环触发自动 handoff；T10 用户输入触发自动 handoff 成功；T07 失败回退路径） |
 
 ### 4.4 总体验收结果
 
-- 总体状态：`[待标注]`
-- 总体测试结果：`[待回填]`
-- 总体验收结果：`[待回填]`
-- 遗留问题：`[待回填]`
-- 验收人/日期：`[待回填]`
+- 总体状态：`已完成`
+- 总体测试结果：`通过（18 个测试文件、99 项测试；含 83 项单元测试与 16 项真实环境端到端测试；npm run check 全部通过）`
+- 总体验收结果：`通过（AC-01 ~ AC-19、AC-MAN-01 ~ AC-MAN-04 全部通过）`
+- 遗留问题：`无`
+- 验收人/日期：`Pi Coding Agent / 2026-12-19`
