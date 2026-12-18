@@ -1,0 +1,7 @@
+node_modules/
+coverage/
+dist/
+.playwright-cli/
+.verify/tmp/
+.verify/tools/node_modules/
+.verify/tools/package-lock.json
