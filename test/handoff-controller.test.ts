@@ -1,0 +1,614 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SYSTEM_SUMMARY_PROMPT } from "../src/config.ts";
+import { HandoffController } from "../src/handoff-controller.ts";
+import { ROLLBACK_ENTRY_TYPE } from "../src/session-transfer.ts";
+
+let root: string;
+let agentDir: string;
+let cwd: string;
+let originalAgentDir: string | undefined;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "pi-handoff-controller-"));
+  agentDir = join(root, "agent");
+  cwd = join(root, "project");
+  mkdirSync(agentDir, { recursive: true });
+  mkdirSync(cwd, { recursive: true });
+  originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentDir;
+});
+
+afterEach(() => {
+  if (originalAgentDir === undefined) {
+    delete process.env.PI_CODING_AGENT_DIR;
+  } else {
+    process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+  }
+  rmSync(root, { recursive: true, force: true });
+});
+
+function writeFile(path: string, content: string): void {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, content, "utf8");
+}
+
+function writeConfig(config: Record<string, unknown>): void {
+  writeFile(join(agentDir, "pi-handoff", "handoff.json"), JSON.stringify(config));
+}
+
+function writeGlobalPrompt(prompt: string): void {
+  writeFile(join(agentDir, "pi-handoff", "handoff.md"), prompt);
+}
+
+function createPi(overrides: Record<string, unknown> = {}) {
+  return {
+    on: vi.fn(),
+    sendUserMessage: vi.fn(),
+    getActiveTools: vi.fn(() => ["read"]),
+    setActiveTools: vi.fn(),
+    getThinkingLevel: vi.fn(() => "off"),
+    setModel: vi.fn(async () => true),
+    setThinkingLevel: vi.fn(),
+    appendEntry: vi.fn(),
+    ...overrides,
+  } as any;
+}
+
+function createUi(initialDraft = "") {
+  let draft = initialDraft;
+  const ui = {
+    notify: vi.fn(),
+    custom: vi.fn(),
+    getEditorText: vi.fn(() => draft),
+    setEditorText: vi.fn((next: string) => {
+      draft = next;
+    }),
+  };
+  return { ui, getDraft: () => draft };
+}
+
+function createContext(
+  options: {
+    hasUI?: boolean;
+    draft?: string;
+    branchEntries?: any[];
+    usage?: { tokens: number | null; percent: number | null; contextWindow: number } | undefined;
+    idle?: boolean;
+    newSessionCancelled?: boolean;
+    invokeNewSessionCallbacks?: boolean;
+    modelApi?: string;
+  } = {},
+) {
+  const { ui, getDraft } = createUi(options.draft ?? "");
+  const newSessionRecords: any[] = [];
+  const model = {
+    provider: "mock",
+    id: "mock-model",
+    api: options.modelApi ?? "openai-completions",
+  };
+  const sessionManager = {
+    getLeafId: vi.fn(() => "leaf-before-summary"),
+    getBranch: vi.fn(() => options.branchEntries ?? []),
+    getEntries: vi.fn(() => options.branchEntries ?? []),
+    getSessionFile: vi.fn(() => "/tmp/old-session.jsonl"),
+  };
+  const ctx: any = {
+    mode: "tui",
+    hasUI: options.hasUI ?? true,
+    cwd,
+    ui,
+    sessionManager,
+    model,
+    modelRegistry: {
+      find: vi.fn((provider: string, id: string) => ({ provider, id, api: "openai-completions" })),
+    },
+    isProjectTrusted: () => true,
+    getContextUsage: vi.fn(() =>
+      options.usage === undefined ? { tokens: 950, contextWindow: 1000, percent: 95 } : options.usage,
+    ),
+    isIdle: vi.fn(() => options.idle ?? true),
+    waitForIdle: vi.fn(async () => {}),
+    navigateTree: vi.fn(async () => ({ cancelled: false })),
+    newSession: vi.fn(async (newSessionOptions: any) => {
+      const record = {
+        options: newSessionOptions,
+        customEntries: [] as Array<{ customType: string; data: unknown }>,
+        messages: [] as any[],
+        sentUserMessages: [] as any[],
+      };
+      if (options.invokeNewSessionCallbacks !== false) {
+        const sessionManagerStub = {
+          appendCustomEntry: vi.fn((customType: string, data: unknown) => {
+            record.customEntries.push({ customType, data });
+            return "custom-id";
+          }),
+          appendMessage: vi.fn((message: any) => {
+            record.messages.push(message);
+            return "message-id";
+          }),
+        };
+        await newSessionOptions.setup?.(sessionManagerStub);
+        await newSessionOptions.withSession?.({
+          sendUserMessage: vi.fn(async (content: any) => {
+            record.sentUserMessages.push(content);
+          }),
+        });
+      }
+      newSessionRecords.push(record);
+      return { cancelled: options.newSessionCancelled ?? false };
+    }),
+  };
+  return { ctx, ui, getDraft, newSessionRecords };
+}
+
+async function startDefault(
+  options: Parameters<typeof createContext>[0] = {},
+  piOverrides: Record<string, unknown> = {},
+) {
+  const pi = createPi(piOverrides);
+  const contextBundle = createContext(options);
+  const controller = new HandoffController(pi);
+  await controller.onSessionStart({ type: "session_start", reason: "startup" } as any, contextBundle.ctx);
+  pi.sendUserMessage.mockClear();
+  pi.setActiveTools.mockClear();
+  pi.setModel.mockClear();
+  pi.setThinkingLevel.mockClear();
+  pi.appendEntry.mockClear();
+  return { pi, controller, ...contextBundle };
+}
+
+function summaryPromptEvent(text = SYSTEM_SUMMARY_PROMPT) {
+  return {
+    type: "message_end",
+    message: {
+      role: "user",
+      content: [{ type: "text", text }],
+      timestamp: Date.now(),
+    },
+  } as any;
+}
+
+async function beginToolSummary(
+  controller: HandoffController,
+  ctx: any,
+  pi: any,
+  prompt = SYSTEM_SUMMARY_PROMPT,
+) {
+  await controller.onToolCall({ type: "tool_call", toolName: "bash", toolCallId: "call_1" } as any, ctx);
+  await controller.onMessageEnd(summaryPromptEvent(prompt), ctx);
+  pi.sendUserMessage.mockClear();
+}
+
+describe("session start and lifecycle (TC-CTL-01 ~ TC-CTL-03, TC-CTL-20)", () => {
+  it("TC-CTL-01: loads settings and notifies warnings only when UI is available", async () => {
+    writeConfig({ auto: "bad", threshold: 0.8 });
+    writeGlobalPrompt("CUSTOM PROMPT");
+
+    const pi = createPi();
+    const { ctx, ui } = createContext({ hasUI: true });
+    const controller = new HandoffController(pi);
+    await controller.onSessionStart({ type: "session_start", reason: "startup" } as any, ctx);
+
+    expect(controller.getConfig()).toEqual({ auto: true, threshold: 0.8 });
+    expect(ui.notify).toHaveBeenCalled();
+    expect(ui.notify.mock.calls.every((call: any[]) => call[1] === "warning")).toBe(true);
+
+    pi.sendUserMessage.mockClear();
+    await controller.onHandoffCommand("", ctx);
+    expect(pi.sendUserMessage).toHaveBeenCalledWith("CUSTOM PROMPT");
+  });
+
+  it("TC-CTL-02: does not notify without UI or when there are no warnings", async () => {
+    writeConfig({ auto: "bad", threshold: 0.8 });
+    const noUi = createContext({ hasUI: false });
+    const controllerWithWarnings = new HandoffController(createPi());
+    await controllerWithWarnings.onSessionStart(
+      { type: "session_start", reason: "startup" } as any,
+      noUi.ctx,
+    );
+    expect(noUi.ui.notify).not.toHaveBeenCalled();
+
+    writeConfig({ auto: true, threshold: 0.8 });
+    const withUi = createContext({ hasUI: true });
+    const controllerWithoutWarnings = new HandoffController(createPi());
+    await controllerWithoutWarnings.onSessionStart(
+      { type: "session_start", reason: "startup" } as any,
+      withUi.ctx,
+    );
+    expect(withUi.ui.notify).not.toHaveBeenCalled();
+  });
+
+  it("TC-CTL-03: ensures handoff_summary is active and restores transfer state on new sessions", async () => {
+    const pi = createPi({ getActiveTools: vi.fn(() => ["read"]) });
+    const startup = createContext();
+    const startupController = new HandoffController(pi);
+    await startupController.onSessionStart({ type: "session_start", reason: "startup" } as any, startup.ctx);
+    expect(pi.setActiveTools).toHaveBeenCalledWith(["read", "handoff_summary"]);
+
+    pi.setActiveTools.mockClear();
+    pi.setModel.mockClear();
+    pi.setThinkingLevel.mockClear();
+    const restoredModel = { provider: "mock", id: "transferred", api: "openai-completions" };
+    const newSession = createContext({
+      branchEntries: [
+        {
+          type: "custom",
+          customType: "pi-handoff-transfer",
+          data: {
+            model: { provider: "mock", id: "transferred" },
+            thinkingLevel: "high",
+            activeTools: ["read", "write"],
+          },
+        },
+      ],
+    });
+    newSession.ctx.modelRegistry.find = vi.fn(() => restoredModel);
+    const newController = new HandoffController(pi);
+    await newController.onSessionStart({ type: "session_start", reason: "new" } as any, newSession.ctx);
+    expect(newSession.ctx.modelRegistry.find).toHaveBeenCalledWith("mock", "transferred");
+    expect(pi.setModel).toHaveBeenCalledWith(restoredModel);
+    expect(pi.setThinkingLevel).toHaveBeenCalledWith("high");
+    expect(pi.setActiveTools).toHaveBeenCalledWith(["read", "write", "handoff_summary"]);
+  });
+
+  it("TC-CTL-20: shutdown clears in-progress state, cache, and pending internal action", async () => {
+    const { pi, controller, ctx, ui } = await startDefault();
+    await controller.onInput({ type: "input", text: "queued", source: "interactive" } as any, ctx);
+    expect(controller.getState()).toBe("summaryPending");
+    pi.sendUserMessage.mockClear();
+
+    controller.onSessionShutdown();
+    expect(controller.getState()).toBe("idle");
+
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 5));
+    expect(pi.sendUserMessage).not.toHaveBeenCalledWith("/handoff", { expandPromptTemplates: true });
+
+    await controller.onInput({ type: "input", text: "new trigger", source: "interactive" } as any, ctx);
+    await controller.onHandoffCommand("", ctx);
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    controller.onSummaryCaptured("doc");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    await controller.onHandoffCommand("", ctx);
+    expect(ui.getEditorText()).toBe("");
+    expect(ui.setEditorText).not.toHaveBeenCalled();
+  });
+});
+
+describe("threshold and automatic triggers (TC-CTL-04 ~ TC-CTL-09)", () => {
+  it("TC-CTL-04: triggers only when usage is available, non-null, and at/above threshold", async () => {
+    const cases: Array<{ usage: any; shouldTrigger: boolean }> = [
+      { usage: { tokens: 900, percent: 90, contextWindow: 1000 }, shouldTrigger: true },
+      { usage: { tokens: 950, percent: 95, contextWindow: 1000 }, shouldTrigger: true },
+      { usage: { tokens: 899, percent: 89.9, contextWindow: 1000 }, shouldTrigger: false },
+      { usage: undefined, shouldTrigger: false },
+      { usage: { tokens: null, percent: 95, contextWindow: 1000 }, shouldTrigger: false },
+      { usage: { tokens: 950, percent: null, contextWindow: 1000 }, shouldTrigger: false },
+    ];
+
+    for (const testCase of cases) {
+      const { pi, controller, ctx } = await startDefault({ usage: testCase.usage });
+      if (testCase.usage === undefined) {
+        ctx.getContextUsage.mockReturnValue(undefined);
+      }
+      await controller.onToolCall({ type: "tool_call", toolName: "bash", toolCallId: "call" } as any, ctx);
+      if (testCase.shouldTrigger) {
+        expect(pi.sendUserMessage, JSON.stringify(testCase.usage)).toHaveBeenCalledWith(
+          SYSTEM_SUMMARY_PROMPT,
+          { deliverAs: "steer" },
+        );
+        expect(controller.getState()).toBe("summaryPending");
+      } else {
+        expect(pi.sendUserMessage, JSON.stringify(testCase.usage)).not.toHaveBeenCalled();
+        expect(controller.getState()).toBe("idle");
+      }
+    }
+  });
+
+  it("TC-CTL-05: tool_call enters summaryPending, steers summary_prompt, and dedupes siblings", async () => {
+    const { pi, controller, ctx } = await startDefault();
+    await controller.onToolCall({ type: "tool_call", toolName: "bash", toolCallId: "call_1" } as any, ctx);
+    await controller.onToolCall({ type: "tool_call", toolName: "read", toolCallId: "call_2" } as any, ctx);
+    expect(controller.getState()).toBe("summaryPending");
+    expect(pi.sendUserMessage).toHaveBeenCalledTimes(1);
+    expect(pi.sendUserMessage).toHaveBeenCalledWith(SYSTEM_SUMMARY_PROMPT, { deliverAs: "steer" });
+  });
+
+  it("TC-CTL-06: auto disabled, below threshold, or non-idle does not start handoff", async () => {
+    const disabled = await startDefault();
+    disabled.controller.updateConfig({ auto: false, threshold: 0.9 });
+    await disabled.controller.onToolCall(
+      { type: "tool_call", toolName: "bash", toolCallId: "call" } as any,
+      disabled.ctx,
+    );
+    expect(disabled.pi.sendUserMessage).not.toHaveBeenCalled();
+
+    const below = await startDefault({ usage: { tokens: 100, percent: 10, contextWindow: 1000 } });
+    await below.controller.onToolCall(
+      { type: "tool_call", toolName: "bash", toolCallId: "call" } as any,
+      below.ctx,
+    );
+    expect(below.pi.sendUserMessage).not.toHaveBeenCalled();
+
+    const busy = await startDefault();
+    await busy.controller.onHandoffCommand("", busy.ctx);
+    busy.pi.sendUserMessage.mockClear();
+    await busy.controller.onToolCall(
+      { type: "tool_call", toolName: "bash", toolCallId: "call" } as any,
+      busy.ctx,
+    );
+    expect(busy.pi.sendUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("TC-CTL-07: extension-sourced input is ignored even during a summary", async () => {
+    const { pi, controller, ctx } = await startDefault();
+    const result = await controller.onInput(
+      { type: "input", text: "from extension", source: "extension" } as any,
+      ctx,
+    );
+    expect(result).toBeUndefined();
+    expect(pi.sendUserMessage).not.toHaveBeenCalled();
+    expect(controller.getState()).toBe("idle");
+
+    await beginToolSummary(controller, ctx, pi);
+    const during = await controller.onInput(
+      { type: "input", text: "extension during summary", source: "extension" } as any,
+      ctx,
+    );
+    expect(during).toBeUndefined();
+
+    await controller.onAgentSettled({ type: "agent_settled", aborted: true } as any, ctx);
+    await controller.onHandoffCommand("", ctx);
+    expect(ctx.ui.setEditorText).not.toHaveBeenCalled();
+  });
+
+  it("TC-CTL-08: input trigger caches the message, schedules the internal command, and handles input", async () => {
+    const { pi, controller, ctx } = await startDefault();
+    const result = await controller.onInput(
+      { type: "input", text: "user trigger", source: "interactive" } as any,
+      ctx,
+    );
+    expect(result).toEqual({ action: "handled" });
+    expect(controller.getState()).toBe("summaryPending");
+    expect(pi.sendUserMessage).not.toHaveBeenCalled();
+
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 5));
+    expect(pi.sendUserMessage).toHaveBeenCalledWith("/handoff", { expandPromptTemplates: true });
+    pi.sendUserMessage.mockClear();
+
+    await controller.onHandoffCommand("", ctx);
+    expect(pi.sendUserMessage).toHaveBeenCalledTimes(1);
+    expect(pi.sendUserMessage).toHaveBeenCalledWith(SYSTEM_SUMMARY_PROMPT);
+  });
+
+  it("TC-CTL-09: caches all user inputs in order during summary, including images", async () => {
+    const { controller, ctx, newSessionRecords } = await startDefault();
+    const image = { type: "image", data: "aW1hZ2U=", mimeType: "image/png" };
+    expect(
+      await controller.onInput({ type: "input", text: "first", source: "interactive" } as any, ctx),
+    ).toEqual({ action: "handled" });
+    expect(await controller.onHandoffCommand("", ctx)).toBeUndefined();
+
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    expect(
+      await controller.onInput(
+        { type: "input", text: "second", images: [image], source: "interactive" } as any,
+        ctx,
+      ),
+    ).toEqual({ action: "handled" });
+    expect(
+      await controller.onInput({ type: "input", text: "third", source: "interactive" } as any, ctx),
+    ).toEqual({ action: "handled" });
+
+    controller.onSummaryCaptured("SUMMARY");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    await controller.onHandoffCommand("", ctx);
+
+    expect(newSessionRecords).toHaveLength(1);
+    const record = newSessionRecords[0];
+    expect(record.messages.map((message: any) => message.content)).toEqual([
+      "SUMMARY",
+      "first",
+      [
+        { type: "text", text: "second" },
+        { type: "image", data: "aW1hZ2U=", mimeType: "image/png" },
+      ],
+    ]);
+    expect(record.sentUserMessages).toEqual(["third"]);
+  });
+});
+
+describe("message_end, provider payload, and settle handling (TC-CTL-10 ~ TC-CTL-15)", () => {
+  it("TC-CTL-10: summary_prompt message_end records leaf and switches to summarizing", async () => {
+    const { controller, ctx } = await startDefault();
+    await controller.onToolCall({ type: "tool_call", toolName: "bash", toolCallId: "call" } as any, ctx);
+    expect(controller.getState()).toBe("summaryPending");
+    ctx.sessionManager.getLeafId.mockReturnValue("leaf-42");
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    expect(ctx.sessionManager.getLeafId).toHaveBeenCalled();
+    expect(controller.getState()).toBe("summarizing");
+
+    controller.onSummaryCaptured("doc");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: true } as any, ctx);
+    await controller.onHandoffCommand("", ctx);
+    expect(ctx.navigateTree).toHaveBeenCalledWith("leaf-42", { summarize: false });
+  });
+
+  it("TC-CTL-11/12: forces tool choice only while summarizing", async () => {
+    const { controller, ctx } = await startDefault();
+    const payload = { model: "mock-model", messages: [] };
+    expect(
+      controller.onBeforeProviderRequest({ type: "before_provider_request", payload } as any, ctx),
+    ).toBeUndefined();
+
+    await controller.onToolCall({ type: "tool_call", toolName: "bash", toolCallId: "call" } as any, ctx);
+    expect(
+      controller.onBeforeProviderRequest({ type: "before_provider_request", payload } as any, ctx),
+    ).toBeUndefined();
+
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    const result = controller.onBeforeProviderRequest(
+      { type: "before_provider_request", payload } as any,
+      ctx,
+    );
+    expect(result).toEqual({
+      model: "mock-model",
+      messages: [],
+      tool_choice: { type: "function", function: { name: "handoff_summary" } },
+    });
+    expect(controller.getState()).toBe("summarizing");
+  });
+
+  it("TC-CTL-13/14: success settles to finalizing and creates a new session with the captured summary", async () => {
+    const { pi, controller, ctx, newSessionRecords } = await startDefault();
+    await beginToolSummary(controller, ctx, pi);
+    controller.onSummaryCaptured("doc");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    expect(controller.getState()).toBe("finalizing");
+    expect(pi.sendUserMessage).toHaveBeenCalledWith("/handoff", { expandPromptTemplates: true });
+
+    pi.sendUserMessage.mockClear();
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    expect(pi.sendUserMessage).not.toHaveBeenCalled();
+
+    await controller.onHandoffCommand("", ctx);
+    expect(controller.getState()).toBe("idle");
+    expect(newSessionRecords).toHaveLength(1);
+    const record = newSessionRecords[0];
+    expect(record.options.parentSession).toBe("/tmp/old-session.jsonl");
+    expect(record.customEntries).toHaveLength(1);
+    expect(record.customEntries[0].customType).toBe("pi-handoff-transfer");
+    expect(record.customEntries[0].data).toMatchObject({
+      model: { provider: "mock", id: "mock-model" },
+      thinkingLevel: "off",
+      activeTools: ["read"],
+    });
+    expect(record.messages).toEqual([]);
+    expect(record.sentUserMessages).toEqual(["doc"]);
+  });
+
+  it("TC-CTL-15: missing summary or aborted settle finalizes as failure and rolls back", async () => {
+    const noSummary = await startDefault();
+    await beginToolSummary(noSummary.controller, noSummary.ctx, noSummary.pi);
+    await noSummary.controller.onAgentSettled(
+      { type: "agent_settled", aborted: false } as any,
+      noSummary.ctx,
+    );
+    expect(noSummary.controller.getState()).toBe("finalizing");
+    expect(noSummary.pi.sendUserMessage).toHaveBeenCalledWith("/handoff", {
+      expandPromptTemplates: true,
+    });
+    await noSummary.controller.onHandoffCommand("", noSummary.ctx);
+    expect(noSummary.ctx.navigateTree).toHaveBeenCalledWith("leaf-before-summary", {
+      summarize: false,
+    });
+    expect(noSummary.pi.appendEntry).toHaveBeenCalledWith(ROLLBACK_ENTRY_TYPE, {
+      preSummaryLeafId: "leaf-before-summary",
+    });
+    expect(noSummary.controller.getState()).toBe("idle");
+
+    const aborted = await startDefault();
+    await beginToolSummary(aborted.controller, aborted.ctx, aborted.pi);
+    aborted.controller.onSummaryCaptured("doc");
+    await aborted.controller.onAgentSettled({ type: "agent_settled", aborted: true } as any, aborted.ctx);
+    await aborted.controller.onHandoffCommand("", aborted.ctx);
+    expect(aborted.ctx.navigateTree).toHaveBeenCalled();
+    expect(aborted.ctx.newSession).not.toHaveBeenCalled();
+    expect(aborted.controller.getState()).toBe("idle");
+  });
+});
+
+describe("command handling and failure paths (TC-CTL-16 ~ TC-CTL-19)", () => {
+  it("TC-CTL-16: onHandoffCommand consumes start-idle-summary and starts the summary", async () => {
+    const { pi, controller, ctx } = await startDefault();
+    await controller.onInput({ type: "input", text: "trigger", source: "interactive" } as any, ctx);
+    await controller.onHandoffCommand("", ctx);
+    expect(pi.sendUserMessage).toHaveBeenCalledTimes(1);
+    expect(pi.sendUserMessage).toHaveBeenCalledWith(SYSTEM_SUMMARY_PROMPT);
+    expect(controller.getState()).toBe("summaryPending");
+
+    await controller.onHandoffCommand("", ctx);
+    expect(pi.sendUserMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("TC-CTL-17: consumes finalize-success and finalize-failure internal actions", async () => {
+    const success = await startDefault();
+    await beginToolSummary(success.controller, success.ctx, success.pi);
+    success.controller.onSummaryCaptured("doc");
+    await success.controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, success.ctx);
+    await success.controller.onHandoffCommand("", success.ctx);
+    expect(success.ctx.newSession).toHaveBeenCalledTimes(1);
+    expect(success.controller.getState()).toBe("idle");
+
+    const failure = await startDefault();
+    await beginToolSummary(failure.controller, failure.ctx, failure.pi);
+    await failure.controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, failure.ctx);
+    await failure.controller.onHandoffCommand("", failure.ctx);
+    expect(failure.ctx.navigateTree).toHaveBeenCalledTimes(1);
+    expect(failure.ctx.newSession).not.toHaveBeenCalled();
+    expect(failure.controller.getState()).toBe("idle");
+  });
+
+  it("TC-CTL-18: manual /handoff behavior for idle, streaming, busy, and arguments", async () => {
+    const idle = await startDefault();
+    await idle.controller.onHandoffCommand("", idle.ctx);
+    expect(idle.pi.sendUserMessage).toHaveBeenCalledWith(SYSTEM_SUMMARY_PROMPT);
+    expect(idle.controller.getState()).toBe("summaryPending");
+
+    idle.pi.sendUserMessage.mockClear();
+    await idle.controller.onHandoffCommand("", idle.ctx);
+    expect(idle.pi.sendUserMessage).not.toHaveBeenCalled();
+
+    const streaming = await startDefault({ idle: false });
+    await streaming.controller.onHandoffCommand("", streaming.ctx);
+    expect(streaming.pi.sendUserMessage).toHaveBeenCalledWith(SYSTEM_SUMMARY_PROMPT, {
+      deliverAs: "steer",
+    });
+    expect(streaming.controller.getState()).toBe("summaryPending");
+
+    const withArgs = await startDefault();
+    await withArgs.controller.onHandoffCommand("do it", withArgs.ctx);
+    expect(withArgs.pi.sendUserMessage).not.toHaveBeenCalled();
+    expect(withArgs.controller.getState()).toBe("idle");
+
+    const manualWithAutoDisabled = await startDefault();
+    manualWithAutoDisabled.controller.updateConfig({ auto: false, threshold: 0.9 });
+    await manualWithAutoDisabled.controller.onHandoffCommand("", manualWithAutoDisabled.ctx);
+    expect(manualWithAutoDisabled.pi.sendUserMessage).toHaveBeenCalledWith(SYSTEM_SUMMARY_PROMPT);
+  });
+
+  it("TC-CTL-19: cancelled newSession rolls back the branch and restores cached input", async () => {
+    const { pi, controller, ctx, ui, newSessionRecords } = await startDefault({
+      newSessionCancelled: true,
+      invokeNewSessionCallbacks: false,
+    });
+    await controller.onInput({ type: "input", text: "queued input", source: "interactive" } as any, ctx);
+    await controller.onHandoffCommand("", ctx);
+    ctx.sessionManager.getLeafId.mockReturnValue("leaf-before");
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    controller.onSummaryCaptured("doc");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    await controller.onHandoffCommand("", ctx);
+
+    expect(newSessionRecords).toHaveLength(1);
+    expect(newSessionRecords[0].options.parentSession).toBe("/tmp/old-session.jsonl");
+    expect(ctx.navigateTree).toHaveBeenCalledWith("leaf-before", { summarize: false });
+    expect(pi.appendEntry).toHaveBeenCalledWith(ROLLBACK_ENTRY_TYPE, { preSummaryLeafId: "leaf-before" });
+    expect(ui.setEditorText).toHaveBeenCalledWith("queued input");
+    expect(controller.getState()).toBe("idle");
+  });
+
+  it("cleans up state when newSession throws", async () => {
+    const { pi, controller, ctx } = await startDefault();
+    ctx.newSession.mockRejectedValueOnce(new Error("switch failed"));
+    await beginToolSummary(controller, ctx, pi);
+    controller.onSummaryCaptured("doc");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    await expect(controller.onHandoffCommand("", ctx)).resolves.toBeUndefined();
+    expect(ctx.navigateTree).toHaveBeenCalled();
+    expect(controller.getState()).toBe("idle");
+    expect(controller.getConfig()).toEqual({ auto: true, threshold: 0.9 });
+  });
+});

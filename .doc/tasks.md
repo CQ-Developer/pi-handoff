@@ -153,7 +153,7 @@
 
 ### T07 `handoff-controller.ts` 状态机与事件处理
 
-- 状态：`[待标注]`
+- 状态：`已完成`
 - 依赖：T02、T03、T04、T05、T06
 - 工作项：
   - 实现 `HandoffController` 及接口方法（`onSessionStart`、`onSessionShutdown`、`onInput`、`onToolCall`、`onMessageEnd`、`onBeforeProviderRequest`、`onAgentSettled`、`onSummaryCaptured`、`onHandoffCommand`、`getConfig`、`updateConfig`）。
@@ -173,8 +173,8 @@
   - 处理 `newSession` 取消（按失败回退）与异常状态清理。
 - 交付物：`src/handoff-controller.ts` 与 `test/handoff-controller.test.ts`。
 - 测试用例：见 TC-CTL-01 ~ TC-CTL-20。
-- 测试结果：`[待回填]`
-- 验收结果：`[待回填]`
+- 测试结果：通过。单元测试 `test/handoff-controller.test.ts`（19 项）覆盖 `TC-CTL-01` ~ `TC-CTL-20` 全部通过；全量单元测试 76 项通过；端到端 `test/e2e/t07-handoff-controller.e2e.test.ts`（2 项）通过（真实 Pi 中工具调用触发总结、强制 `handoff_summary`、创建新会话；RPC 模式下用户输入触发失败并回退会话树、追加 `pi-handoff-rollback` 标记、经 `set_editor_text` 恢复缓存输入）。记录见 `.verify/records/T07/unit.log`、`.verify/records/T07/e2e.log`。
+- 验收结果：通过。四态状态机与防重入守卫、阈值判定（含 null/undefined 不触发）、工具/用户输入/手动触发、总结期间缓存（文本与图片顺序）、`message_end` 记录 `preSummaryLeafId`、仅 `summarizing` 强制工具调用、成功/失败/中止判定、内部命令消费、`newSession` 取消与异常回退、`session_shutdown` 清理均符合设计。
 
 ### T08 `index.ts` 扩展装配与命令注册
 
@@ -310,26 +310,26 @@
 
 | 用例 ID | 场景与步骤 | 预期结果 | 测试方式 | 测试结果 |
 |---|---|---|---|---|
-| TC-CTL-01 | `onSessionStart` 加载配置与提示词，`ctx.hasUI` 为真且有警告 | 保存配置/提示词；调用 `ctx.ui.notify` 展示警告 | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-02 | `onSessionStart` 非 UI 或有警告但无 UI | 不调用 `ctx.ui.notify` | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-03 | `onSessionStart` 确保 `handoff_summary` 激活；`reason: "new"` 时恢复转移状态 | 工具在激活列表；调用 restore 流程 | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-04 | 阈值判定：`percent` 达到/未达、`undefined`、`tokens/percent` 为 `null` | 仅达到且可用时触发；其他不触发 | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-05 | `onToolCall` 空闲、`auto:true`、达到阈值 | 进入 `summaryPending`，通过 steering 发送 `summary_prompt`；随后同 turn 其他 `tool_call` 不重复触发 | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-06 | `onToolCall` `auto:false`、未达阈值或非空闲 | 不启动 handoff | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-07 | `onInput` 收到 `source:"extension"` | 不缓存、不触发，按原流程放行 | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-08 | `onInput` 空闲、`auto:true`、达到阈值 | 缓存触发消息，进入 `summaryPending`，调度内部 `start-idle-summary`，返回 `handled` | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-09 | `onInput` 总结期间连续多条消息（含图片） | 按顺序完整缓存并全部返回 `handled` | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-10 | `onMessageEnd` 收到 `summary_prompt` 用户消息 | 持久化前记录当前 leafId 为 `preSummaryLeafId`，状态切换到 `summarizing` | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-11 | `onBeforeProviderRequest` 处于 `summarizing` | 调用 `forceSummaryToolChoice(ctx.model.api, payload)` 并返回替换 payload（若有） | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-12 | 非总结状态 `onBeforeProviderRequest` | 不修改 payload | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-13 | `onSummaryCaptured("doc")` | 记录 `summaryToolResult = "doc"` | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-14 | `onAgentSettled` 成功（有 summary 且未中止） | 进入 `finalizing`，设置 `pendingInternalAction = "finalize-success"`，调用 `pi.sendUserMessage("/handoff", {expandPromptTemplates:true})` | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-15 | `onAgentSettled` 失败（无 summary / 报错 / 中止） | 设置 `pendingInternalAction = "finalize-failure"`，调度内部命令 | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-16 | `onHandoffCommand` 消费 `start-idle-summary` | 发送 `summary_prompt` 启动总结，不触发手动逻辑 | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-17 | `onHandoffCommand` 消费 `finalize-success` / `finalize-failure` | 分别调用新会话转移 / 失败回退流程，清理内部动作 | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-18 | 用户手动 `/handoff`：空闲/流式/非空闲/带参数 | 空闲发送总结；流式 steering；非空闲忽略；带参数不支持/不启动 | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-19 | `newSession` 返回取消 | 按失败处理：回退分支、恢复缓存到输入框 | `test/handoff-controller.test.ts` | `[待回填]` |
-| TC-CTL-20 | `onSessionShutdown` 清理 | 进行中状态、缓存、`pendingInternalAction` 全部清空 | `test/handoff-controller.test.ts` | `[待回填]` |
+| TC-CTL-01 | `onSessionStart` 加载配置与提示词，`ctx.hasUI` 为真且有警告 | 保存配置/提示词；调用 `ctx.ui.notify` 展示警告 | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-02 | `onSessionStart` 非 UI 或有警告但无 UI | 不调用 `ctx.ui.notify` | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-03 | `onSessionStart` 确保 `handoff_summary` 激活；`reason: "new"` 时恢复转移状态 | 工具在激活列表；调用 restore 流程 | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-04 | 阈值判定：`percent` 达到/未达、`undefined`、`tokens/percent` 为 `null` | 仅达到且可用时触发；其他不触发 | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-05 | `onToolCall` 空闲、`auto:true`、达到阈值 | 进入 `summaryPending`，通过 steering 发送 `summary_prompt`；随后同 turn 其他 `tool_call` 不重复触发 | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-06 | `onToolCall` `auto:false`、未达阈值或非空闲 | 不启动 handoff | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-07 | `onInput` 收到 `source:"extension"` | 不缓存、不触发，按原流程放行 | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-08 | `onInput` 空闲、`auto:true`、达到阈值 | 缓存触发消息，进入 `summaryPending`，调度内部 `start-idle-summary`，返回 `handled` | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-09 | `onInput` 总结期间连续多条消息（含图片） | 按顺序完整缓存并全部返回 `handled` | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-10 | `onMessageEnd` 收到 `summary_prompt` 用户消息 | 持久化前记录当前 leafId 为 `preSummaryLeafId`，状态切换到 `summarizing` | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-11 | `onBeforeProviderRequest` 处于 `summarizing` | 调用 `forceSummaryToolChoice(ctx.model.api, payload)` 并返回替换 payload（若有） | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-12 | 非总结状态 `onBeforeProviderRequest` | 不修改 payload | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-13 | `onSummaryCaptured("doc")` | 记录 `summaryToolResult = "doc"` | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-14 | `onAgentSettled` 成功（有 summary 且未中止） | 进入 `finalizing`，设置 `pendingInternalAction = "finalize-success"`，调用 `pi.sendUserMessage("/handoff", {expandPromptTemplates:true})` | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-15 | `onAgentSettled` 失败（无 summary / 报错 / 中止） | 设置 `pendingInternalAction = "finalize-failure"`，调度内部命令 | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-16 | `onHandoffCommand` 消费 `start-idle-summary` | 发送 `summary_prompt` 启动总结，不触发手动逻辑 | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-17 | `onHandoffCommand` 消费 `finalize-success` / `finalize-failure` | 分别调用新会话转移 / 失败回退流程，清理内部动作 | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-18 | 用户手动 `/handoff`：空闲/流式/非空闲/带参数 | 空闲发送总结；流式 steering；非空闲忽略；带参数不支持/不启动 | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-19 | `newSession` 返回取消 | 按失败处理：回退分支、恢复缓存到输入框 | `test/handoff-controller.test.ts` | 通过 |
+| TC-CTL-20 | `onSessionShutdown` 清理 | 进行中状态、缓存、`pendingInternalAction` 全部清空 | `test/handoff-controller.test.ts` | 通过 |
 
 ### 3.8 `index.ts` 与集成（TC-IDX）
 
