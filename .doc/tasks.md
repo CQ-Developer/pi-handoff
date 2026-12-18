@@ -102,7 +102,7 @@
 
 ### T04 `providers.ts` 请求参数映射
 
-- 状态：`[待标注]`
+- 状态：`已完成`
 - 依赖：T01
 - 工作项：
   - 导出纯函数 `forceSummaryToolChoice(api, payload): unknown | undefined`。
@@ -112,8 +112,8 @@
   - 内部按 API 拆分处理函数，便于逐项测试。
 - 交付物：`src/providers.ts` 与 `test/providers.test.ts`。
 - 测试用例：见 TC-PRV-01 ~ TC-PRV-12。
-- 测试结果：`[待回填]`
-- 验收结果：`[待回填]`
+- 测试结果：通过。单元测试 `test/providers.test.ts`（12 项）覆盖 `TC-PRV-01` ~ `TC-PRV-12` 全部通过；全量单元测试 32 项通过；端到端 `test/e2e/t04-providers.e2e.test.ts` 通过（真实 Pi 的 OpenAI-completions 请求 payload 中观察到 `tool_choice` 已改写为 `handoff_summary`）。记录见 `.verify/records/T04/unit.log`、`.verify/records/T04/e2e.log`。
+- 验收结果：通过。11 个内置聊天 API 映射均按设计实现，Codex 回退为仅保留声明并 `tool_choice: "required"`；`pi-virtual`/未知 API 返回 `undefined`；异常或缺少嵌套容器时返回 `undefined` 且不崩溃；不修改输入 payload，只替换目标字段。
 
 ### T05 `session-transfer.ts` 会话转移与回退
 
@@ -260,18 +260,18 @@
 
 | 用例 ID | 场景与步骤 | 预期结果 | 测试方式 | 测试结果 |
 |---|---|---|---|---|
-| TC-PRV-01 | `openai-completions` payload | `tool_choice = {type:"function", function:{name:"handoff_summary"}}` | `test/providers.test.ts` | `[待回填]` |
-| TC-PRV-02 | `openai-responses` / `azure-openai-responses` | `tool_choice = {type:"function", name:"handoff_summary"}` | `test/providers.test.ts` | `[待回填]` |
-| TC-PRV-03 | `anthropic-messages` | `tool_choice = {type:"tool", name:"handoff_summary"}` | `test/providers.test.ts` | `[待回填]` |
-| TC-PRV-04 | `google-generative-ai` / `google-vertex` | `config.toolConfig.functionCallingConfig = {mode:"ANY", allowedFunctionNames:["handoff_summary"]}` | `test/providers.test.ts` | `[待回填]` |
-| TC-PRV-05 | `google-interactions` | `generation_config.tool_choice = {allowed_tools:{mode:"any", tools:["handoff_summary"]}}` | `test/providers.test.ts` | `[待回填]` |
-| TC-PRV-06 | `mistral-conversations` | `toolChoice = {type:"function", function:{name:"handoff_summary"}}` | `test/providers.test.ts` | `[待回填]` |
-| TC-PRV-07 | `bedrock-converse-stream` | 保留 `toolConfig.tools`，`toolConfig.toolChoice = {tool:{name:"handoff_summary"}}` | `test/providers.test.ts` | `[待回填]` |
-| TC-PRV-08 | `pi-messages` | `options.toolChoice = {type:"function", function:{name:"handoff_summary"}}` | `test/providers.test.ts` | `[待回填]` |
-| TC-PRV-09 | `openai-codex-responses` | `payload.tools` 仅保留 `handoff_summary`，`tool_choice = "required"` | `test/providers.test.ts` | `[待回填]` |
-| TC-PRV-10 | `pi-virtual` 与未知自定义 API | 返回 `undefined`，不修改 payload | `test/providers.test.ts` | `[待回填]` |
-| TC-PRV-11 | payload 缺少目标字段/结构异常时 | 不崩溃并按约定返回未修改或 `undefined` | `test/providers.test.ts` | `[待回填]` |
-| TC-PRV-12 | 调用前后 payload 不变性 | 只修改目标字段，其他现有字段保持完整 | `test/providers.test.ts` | `[待回填]` |
+| TC-PRV-01 | `openai-completions` payload | `tool_choice = {type:"function", function:{name:"handoff_summary"}}` | `test/providers.test.ts` | 通过 |
+| TC-PRV-02 | `openai-responses` / `azure-openai-responses` | `tool_choice = {type:"function", name:"handoff_summary"}` | `test/providers.test.ts` | 通过 |
+| TC-PRV-03 | `anthropic-messages` | `tool_choice = {type:"tool", name:"handoff_summary"}` | `test/providers.test.ts` | 通过 |
+| TC-PRV-04 | `google-generative-ai` / `google-vertex` | `config.toolConfig.functionCallingConfig = {mode:"ANY", allowedFunctionNames:["handoff_summary"]}` | `test/providers.test.ts` | 通过 |
+| TC-PRV-05 | `google-interactions` | `generation_config.tool_choice = {allowed_tools:{mode:"any", tools:["handoff_summary"]}}` | `test/providers.test.ts` | 通过 |
+| TC-PRV-06 | `mistral-conversations` | `toolChoice = {type:"function", function:{name:"handoff_summary"}}` | `test/providers.test.ts` | 通过 |
+| TC-PRV-07 | `bedrock-converse-stream` | 保留 `toolConfig.tools`，`toolConfig.toolChoice = {tool:{name:"handoff_summary"}}` | `test/providers.test.ts` | 通过 |
+| TC-PRV-08 | `pi-messages` | `options.toolChoice = {type:"function", function:{name:"handoff_summary"}}` | `test/providers.test.ts` | 通过 |
+| TC-PRV-09 | `openai-codex-responses` | `payload.tools` 仅保留 `handoff_summary`，`tool_choice = "required"` | `test/providers.test.ts` | 通过 |
+| TC-PRV-10 | `pi-virtual` 与未知自定义 API | 返回 `undefined`，不修改 payload | `test/providers.test.ts` | 通过 |
+| TC-PRV-11 | payload 缺少目标字段/结构异常时 | 不崩溃并按约定返回未修改或 `undefined` | `test/providers.test.ts` | 通过 |
+| TC-PRV-12 | 调用前后 payload 不变性 | 只修改目标字段，其他现有字段保持完整 | `test/providers.test.ts` | 通过 |
 
 ### 3.5 `session-transfer.ts`（TC-XFR）
 
