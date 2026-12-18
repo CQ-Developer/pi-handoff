@@ -66,7 +66,7 @@
 
 ### T02 `config.ts` 配置与提示词管理
 
-- 状态：`[待标注]`
+- 状态：`已完成`
 - 依赖：T01
 - 工作项：
   - 定义并导出：
@@ -82,8 +82,8 @@
   - 配置写入：目录不存在自动创建，临时文件写入后 rename，失败抛错。
 - 交付物：`src/config.ts` 与 `test/config.test.ts`。
 - 测试用例：见 TC-CFG-01 ~ TC-CFG-12。
-- 测试结果：`[待回填]`
-- 验收结果：`[待回填]`
+- 测试结果：通过。单元测试 `test/config.test.ts`（13 项）覆盖 `TC-CFG-01` ~ `TC-CFG-12` 全部通过；全量单元测试 15 项通过；端到端 `test/e2e/t02-config.e2e.test.ts` 通过（真实 Pi 运行时中加载项目提示词与非法配置警告，并原子写入配置）。记录见 `.verify/records/T02/unit.log`、`.verify/records/T02/e2e.log`。
+- 验收结果：通过。使用 `getAgentDir()`/`CONFIG_DIR_NAME` 构造路径；默认配置、逐字段回退与警告、未知字段忽略、阈值夹紧正确；提示词按项目（受信任）→全局→系统预制回退且有效正文原样保留；写入自动建目录、临时文件 rename、失败抛错且无残留。
 
 ### T03 `summary-tool.ts` 总结工具
 
@@ -233,18 +233,18 @@
 
 | 用例 ID | 场景与步骤 | 预期结果 | 测试方式 | 测试结果 |
 |---|---|---|---|---|
-| TC-CFG-01 | `handoff.json` 不存在时加载 | 返回默认配置 `{auto:true, threshold:0.9}`，无警告 | `test/config.test.ts` | `[待回填]` |
-| TC-CFG-02 | 合法 `handoff.json`（如 `{auto:false, threshold:0.8}`） | 正确读取字段值，无警告 | `test/config.test.ts` | `[待回填]` |
-| TC-CFG-03 | `handoff.json` 为非法 JSON | 回退默认配置，`warnings` 非空 | `test/config.test.ts` | `[待回填]` |
-| TC-CFG-04 | `auto` 非布尔值、`threshold` 非数字 | 对应字段回退默认值，收集字段警告 | `test/config.test.ts` | `[待回填]` |
-| TC-CFG-05 | 配置含未知字段 | 忽略未知字段，不报错 | `test/config.test.ts` | `[待回填]` |
-| TC-CFG-06 | `threshold` 为 `0.5` / `0.99` 等越界值 | 分别夹紧到 `0.7` / `0.95`；`clampThreshold` 纯函数边界正确 | `test/config.test.ts` | `[待回填]` |
-| TC-CFG-07 | 项目受信任、项目/全局/内置提示词均存在 | 使用项目 `handoff.md` 内容 | `test/config.test.ts` | `[待回填]` |
-| TC-CFG-08 | 项目不受信任、项目/全局提示词存在 | 忽略项目提示词，使用全局提示词 | `test/config.test.ts` | `[待回填]` |
-| TC-CFG-09 | 项目提示词不存在或为空白，全局存在 | 回退到全局提示词 | `test/config.test.ts` | `[待回填]` |
-| TC-CFG-10 | 项目/全局提示词均不存在、读取失败或仅空白 | 回退到系统预制提示词，正文原样保留 | `test/config.test.ts` | `[待回填]` |
-| TC-CFG-11 | 提示词文件带首尾空白/格式化 | 只有 `trim()` 判空，返回内容不改写原正文 | `test/config.test.ts` | `[待回填]` |
-| TC-CFG-12 | 目录不存在时 `writeHandoffConfig`；写入失败场景 | 自动创建目录并原子写入完整 JSON；失败抛错；写入成功后可重新读取 | `test/config.test.ts` | `[待回填]` |
+| TC-CFG-01 | `handoff.json` 不存在时加载 | 返回默认配置 `{auto:true, threshold:0.9}`，无警告 | `test/config.test.ts` | 通过 |
+| TC-CFG-02 | 合法 `handoff.json`（如 `{auto:false, threshold:0.8}`） | 正确读取字段值，无警告 | `test/config.test.ts` | 通过 |
+| TC-CFG-03 | `handoff.json` 为非法 JSON | 回退默认配置，`warnings` 非空 | `test/config.test.ts` | 通过 |
+| TC-CFG-04 | `auto` 非布尔值、`threshold` 非数字 | 对应字段回退默认值，收集字段警告 | `test/config.test.ts` | 通过 |
+| TC-CFG-05 | 配置含未知字段 | 忽略未知字段，不报错 | `test/config.test.ts` | 通过 |
+| TC-CFG-06 | `threshold` 为 `0.5` / `0.99` 等越界值 | 分别夹紧到 `0.7` / `0.95`；`clampThreshold` 纯函数边界正确 | `test/config.test.ts` | 通过 |
+| TC-CFG-07 | 项目受信任、项目/全局/内置提示词均存在 | 使用项目 `handoff.md` 内容 | `test/config.test.ts` | 通过 |
+| TC-CFG-08 | 项目不受信任、项目/全局提示词存在 | 忽略项目提示词，使用全局提示词 | `test/config.test.ts` | 通过 |
+| TC-CFG-09 | 项目提示词不存在或为空白，全局存在 | 回退到全局提示词 | `test/config.test.ts` | 通过 |
+| TC-CFG-10 | 项目/全局提示词均不存在、读取失败或仅空白 | 回退到系统预制提示词，正文原样保留 | `test/config.test.ts` | 通过 |
+| TC-CFG-11 | 提示词文件带首尾空白/格式化 | 只有 `trim()` 判空，返回内容不改写原正文 | `test/config.test.ts` | 通过 |
+| TC-CFG-12 | 目录不存在时 `writeHandoffConfig`；写入失败场景 | 自动创建目录并原子写入完整 JSON；失败抛错；写入成功后可重新读取 | `test/config.test.ts` | 通过 |
 
 ### 3.3 `summary-tool.ts`（TC-TOOL）
 
