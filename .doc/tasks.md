@@ -87,7 +87,7 @@
 
 ### T03 `summary-tool.ts` 总结工具
 
-- 状态：`[待标注]`
+- 状态：`已完成`
 - 依赖：T01
 - 工作项：
   - 导出 `HANDOFF_SUMMARY_TOOL_NAME = "handoff_summary"` 与 `createHandoffSummaryTool(onSummary)`。
@@ -97,8 +97,8 @@
   - `execute`：调用 `onSummary(params.summary)`，返回最小确认结果并设置 `terminate: true`。
 - 交付物：`src/summary-tool.ts` 与 `test/summary-tool.test.ts`。
 - 测试用例：见 TC-TOOL-01 ~ TC-TOOL-05。
-- 测试结果：`[待回填]`
-- 验收结果：`[待回填]`
+- 测试结果：通过。单元测试 `test/summary-tool.test.ts`（5 项）覆盖 `TC-TOOL-01` ~ `TC-TOOL-05` 全部通过；全量单元测试 20 项通过；端到端 `test/e2e/t03-summary-tool.e2e.test.ts` 通过（真实 Pi 中注册并执行 `handoff_summary`，原样捕获 `summary`，`terminate: true` 后不再发起下一次模型请求）。记录见 `.verify/records/T03/unit.log`、`.verify/records/T03/e2e.log`。
+- 验收结果：通过。工具名/schema/元数据符合设计；无 `promptSnippet`、未设置 `defaultActive: false`；`constrainedSampling` 为 `json_schema` + `prefer`；`execute` 原样回调 `summary` 并返回最小确认结果与 `terminate: true`。
 
 ### T04 `providers.ts` 请求参数映射
 
@@ -250,11 +250,11 @@
 
 | 用例 ID | 场景与步骤 | 预期结果 | 测试方式 | 测试结果 |
 |---|---|---|---|---|
-| TC-TOOL-01 | 检查工具名与参数 schema | 名称为 `handoff_summary`，参数要求 `summary: string` | `test/summary-tool.test.ts` | `[待回填]` |
-| TC-TOOL-02 | 检查工具元数据 | 有正常 `description`；`promptGuidelines` 说明不要主动调用、仅在 `tool_choice` 指定时调用；`constrainedSampling` 为 `json_schema` + `prefer`；无 `promptSnippet` | `test/summary-tool.test.ts` | `[待回填]` |
-| TC-TOOL-03 | 调用 `execute` 传入 `{summary:"doc"}` | `onSummary` 被调用一次且收到 `"doc"`；返回 `terminate: true` 与最小内容 | `test/summary-tool.test.ts` | `[待回填]` |
-| TC-TOOL-04 | 工具注册默认激活 | `createHandoffSummaryTool` 未设置 `defaultActive: false`，工具可常驻激活 | `test/summary-tool.test.ts` | `[待回填]` |
-| TC-TOOL-05 | `onSummary` 回调在多次调用/空字符串时的行为 | 每次执行正常回调，参数不被裁剪/修改；结果符合 schema 校验（由 Pi 层保证） | `test/summary-tool.test.ts` | `[待回填]` |
+| TC-TOOL-01 | 检查工具名与参数 schema | 名称为 `handoff_summary`，参数要求 `summary: string` | `test/summary-tool.test.ts` | 通过 |
+| TC-TOOL-02 | 检查工具元数据 | 有正常 `description`；`promptGuidelines` 说明不要主动调用、仅在 `tool_choice` 指定时调用；`constrainedSampling` 为 `json_schema` + `prefer`；无 `promptSnippet` | `test/summary-tool.test.ts` | 通过 |
+| TC-TOOL-03 | 调用 `execute` 传入 `{summary:"doc"}` | `onSummary` 被调用一次且收到 `"doc"`；返回 `terminate: true` 与最小内容 | `test/summary-tool.test.ts` | 通过 |
+| TC-TOOL-04 | 工具注册默认激活 | `createHandoffSummaryTool` 未设置 `defaultActive: false`，工具可常驻激活 | `test/summary-tool.test.ts` | 通过 |
+| TC-TOOL-05 | `onSummary` 回调在多次调用/空字符串时的行为 | 每次执行正常回调，参数不被裁剪/修改；结果符合 schema 校验（由 Pi 层保证） | `test/summary-tool.test.ts` | 通过 |
 
 ### 3.4 `providers.ts`（TC-PRV）
 
