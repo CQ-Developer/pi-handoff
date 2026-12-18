@@ -137,7 +137,7 @@
 
 ### T06 `settings-ui.ts` 设置界面
 
-- 状态：`[待标注]`
+- 状态：`已完成`
 - 依赖：T01、T02
 - 工作项：
   - 实现 `registerHandoffSettingsCommand(pi, { getConfig, saveConfig })`。
@@ -148,8 +148,8 @@
   - 状态变化后 `invalidate()` + `tui.requestRender()`；阈值百分比格式化、按键动作计算、边界夹紧拆为纯函数。
 - 交付物：`src/settings-ui.ts` 与 `test/settings-ui.test.ts`。
 - 测试用例：见 TC-UI-01 ~ TC-UI-11。
-- 测试结果：`[待回填]`
-- 验收结果：`[待回填]`
+- 测试结果：通过。单元测试 `test/settings-ui.test.ts`（11 项）覆盖 `TC-UI-01` ~ `TC-UI-11` 全部通过；全量单元测试 57 项通过；端到端 `test/e2e/t06-settings-ui.e2e.test.ts`（2 项）通过（真实 Pi TUI 中打开 `/handoff-settings`，Tab/Up/Ctrl-Up/Esc 交互与配置文件落盘正确；非 TUI 模式下静默返回）。记录见 `.verify/records/T06/unit.log`、`.verify/records/T06/e2e.log`。
+- 验收结果：通过。非 TUI 静默；界面使用 Pi theme 与 `truncateToWidth`，布局与提示符合参考风格；Tab/方向键/Ctrl 方向键/Esc 行为、百分比显示、边界夹紧与无变化不保存均正确；保存成功更新显示并清除错误，保存失败保留旧值并显示错误；状态变化调用 `invalidate` + `requestRender` 且有渲染缓存。
 
 ### T07 `handoff-controller.ts` 状态机与事件处理
 
@@ -294,17 +294,17 @@
 
 | 用例 ID | 场景与步骤 | 预期结果 | 测试方式 | 测试结果 |
 |---|---|---|---|---|
-| TC-UI-01 | 非 TUI 模式执行 `/handoff-settings` | 直接返回，不调用 `ctx.ui.custom`，无提示输出 | `test/settings-ui.test.ts` | `[待回填]` |
-| TC-UI-02 | 阈值格式化纯函数 | `0.9` → `90%`、`0.7` → `70%`、`0.95` → `95%` | `test/settings-ui.test.ts` | `[待回填]` |
-| TC-UI-03 | 阈值步进与边界夹紧纯函数 | Up/Down 每次 `±0.01`；Ctrl 每次 `±0.1`；越界夹紧到 `0.7`/`0.95`；边界无变化 | `test/settings-ui.test.ts` | `[待回填]` |
-| TC-UI-04 | 按 `<Tab>` | 切换 `auto` 并调用 `saveConfig` | `test/settings-ui.test.ts` | `[待回填]` |
-| TC-UI-05 | 按 `<Up>/<Down>` | `threshold` 变化 1% 并调用 `saveConfig` | `test/settings-ui.test.ts` | `[待回填]` |
-| TC-UI-06 | 按 `<Ctrl-Up>/<Ctrl-Down>` | `threshold` 变化 10% 并调用 `saveConfig` | `test/settings-ui.test.ts` | `[待回填]` |
-| TC-UI-07 | 已达边界继续按方向键 | 不变化、不调用 `saveConfig` | `test/settings-ui.test.ts` | `[待回填]` |
-| TC-UI-08 | 按 `<Esc>` | 调用完成回调关闭界面 | `test/settings-ui.test.ts` | `[待回填]` |
-| TC-UI-09 | `saveConfig` 成功 | 更新界面本地值，清除错误信息 | `test/settings-ui.test.ts` | `[待回填]` |
-| TC-UI-10 | `saveConfig` 抛错 | 保留旧值，显示错误信息，不更新内存显示 | `test/settings-ui.test.ts` | `[待回填]` |
-| TC-UI-11 | 渲染与状态变化 | 使用 Pi theme、`truncateToWidth`；状态变化后 `invalidate` + `requestRender` | `test/settings-ui.test.ts` | `[待回填]` |
+| TC-UI-01 | 非 TUI 模式执行 `/handoff-settings` | 直接返回，不调用 `ctx.ui.custom`，无提示输出 | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-02 | 阈值格式化纯函数 | `0.9` → `90%`、`0.7` → `70%`、`0.95` → `95%` | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-03 | 阈值步进与边界夹紧纯函数 | Up/Down 每次 `±0.01`；Ctrl 每次 `±0.1`；越界夹紧到 `0.7`/`0.95`；边界无变化 | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-04 | 按 `<Tab>` | 切换 `auto` 并调用 `saveConfig` | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-05 | 按 `<Up>/<Down>` | `threshold` 变化 1% 并调用 `saveConfig` | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-06 | 按 `<Ctrl-Up>/<Ctrl-Down>` | `threshold` 变化 10% 并调用 `saveConfig` | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-07 | 已达边界继续按方向键 | 不变化、不调用 `saveConfig` | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-08 | 按 `<Esc>` | 调用完成回调关闭界面 | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-09 | `saveConfig` 成功 | 更新界面本地值，清除错误信息 | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-10 | `saveConfig` 抛错 | 保留旧值，显示错误信息，不更新内存显示 | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-11 | 渲染与状态变化 | 使用 Pi theme、`truncateToWidth`；状态变化后 `invalidate` + `requestRender` | `test/settings-ui.test.ts` | 通过 |
 
 ### 3.7 `handoff-controller.ts`（TC-CTL）
 
