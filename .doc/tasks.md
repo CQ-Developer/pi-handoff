@@ -117,7 +117,7 @@
 
 ### T05 `session-transfer.ts` 会话转移与回退
 
-- 状态：`[待标注]`
+- 状态：`已完成`
 - 依赖：T01、T02（常量/工具名可引用）
 - 工作项：
   - 定义 `TransferState`、`CachedUserMessage`、`NewSessionTransferInput` 与接口函数：
@@ -132,8 +132,8 @@
   - 拆分纯函数：工具列表过滤、新会话消息序列构造、回退文本格式化。
 - 交付物：`src/session-transfer.ts` 与 `test/session-transfer.test.ts`。
 - 测试用例：见 TC-XFR-01 ~ TC-XFR-12。
-- 测试结果：`[待回填]`
-- 验收结果：`[待回填]`
+- 测试结果：通过。单元测试 `test/session-transfer.test.ts`（14 项）覆盖 `TC-XFR-01` ~ `TC-XFR-12` 全部通过；全量单元测试 46 项通过；端到端 `test/e2e/t05-session-transfer.e2e.test.ts`（2 项）通过（真实 Pi 中完成新会话转移/状态与消息继承，以及会话树回退持久化与编辑器恢复）。记录见 `.verify/records/T05/unit.log`、`.verify/records/T05/e2e.log`。
+- 验收结果：通过。工具过滤、状态捕获/恢复、N=0 与 N>0 消息顺序、图片内容保留、`newSession` 取消返回、回退等待空闲/`navigateTree`/追加 `pi-handoff-rollback`、文本 `\n\n` 拼接保留草稿、图片写入临时文件并按位置插入路径均符合设计；不修改源缓存数据。
 
 ### T06 `settings-ui.ts` 设置界面
 
@@ -277,18 +277,18 @@
 
 | 用例 ID | 场景与步骤 | 预期结果 | 测试方式 | 测试结果 |
 |---|---|---|---|---|
-| TC-XFR-01 | `captureTransferState` 捕获模型/思考级别/工具 | 返回当前 provider/id、thinkingLevel、过滤后的工具列表 | `test/session-transfer.test.ts` | `[待回填]` |
-| TC-XFR-02 | 工具列表包含 MCP 工具（`mcp__*`）、MCP 资源工具、`handoff_summary` 与普通工具 | 仅保留普通工具，排除 MCP 相关与 `handoff_summary` | `test/session-transfer.test.ts` | `[待回填]` |
-| TC-XFR-03 | 新会话 `session_start` (`reason: "new"`) 存在 `pi-handoff-transfer` entry | 调用 `setModel`、`setThinkingLevel`、`setActiveTools([...tools, "handoff_summary"])` | `test/session-transfer.test.ts` | `[待回填]` |
-| TC-XFR-04 | `session_start` 非 `new` 原因或无转移 entry | 不覆盖当前模型/工具设置 | `test/session-transfer.test.ts` | `[待回填]` |
-| TC-XFR-05 | 转移 entry 中的模型已不可用或 `setModel` 返回 false | 不崩溃，保留默认状态（按设计约定处理） | `test/session-transfer.test.ts` | `[待回填]` |
-| TC-XFR-06 | N = 0 时 `completeTransferToNewSession` | `setup` 追加转移 entry、不追加用户消息；`withSession` 发送 `summary_result` | `test/session-transfer.test.ts` | `[待回填]` |
-| TC-XFR-07 | N = 2 时 `completeTransferToNewSession` | `setup` 按顺序追加转移 entry、`summary_result` + 第 1 条缓存消息；`withSession` 发送第 2 条缓存消息 | `test/session-transfer.test.ts` | `[待回填]` |
-| TC-XFR-08 | 缓存消息含图片内容 | 图片内容在会话消息中保留，顺序正确 | `test/session-transfer.test.ts` | `[待回填]` |
-| TC-XFR-09 | `newSession` 返回 `{cancelled:true}` | 返回取消结果，由 controller 按失败处理 | `test/session-transfer.test.ts` | `[待回填]` |
-| TC-XFR-10 | `rollbackFailedSummary` 正常回退 | 等待空闲；调用 `navigateTree(preSummaryLeafId, {summarize:false})`；追加 `pi-handoff-rollback` entry | `test/session-transfer.test.ts` | `[待回填]` |
-| TC-XFR-11 | 回退时缓存多条文本及已有草稿 | 文本按 `\n\n` 顺序拼接到已有草稿之前；空草稿/已有草稿均保留 | `test/session-transfer.test.ts` | `[待回填]` |
-| TC-XFR-12 | 回退时缓存包含 `ImageContent` | 图片写入临时文件并在恢复文本对应位置插入路径；不修改源数据 | `test/session-transfer.test.ts` | `[待回填]` |
+| TC-XFR-01 | `captureTransferState` 捕获模型/思考级别/工具 | 返回当前 provider/id、thinkingLevel、过滤后的工具列表 | `test/session-transfer.test.ts` | 通过 |
+| TC-XFR-02 | 工具列表包含 MCP 工具（`mcp__*`）、MCP 资源工具、`handoff_summary` 与普通工具 | 仅保留普通工具，排除 MCP 相关与 `handoff_summary` | `test/session-transfer.test.ts` | 通过 |
+| TC-XFR-03 | 新会话 `session_start` (`reason: "new"`) 存在 `pi-handoff-transfer` entry | 调用 `setModel`、`setThinkingLevel`、`setActiveTools([...tools, "handoff_summary"])` | `test/session-transfer.test.ts` | 通过 |
+| TC-XFR-04 | `session_start` 非 `new` 原因或无转移 entry | 不覆盖当前模型/工具设置 | `test/session-transfer.test.ts` | 通过 |
+| TC-XFR-05 | 转移 entry 中的模型已不可用或 `setModel` 返回 false | 不崩溃，保留默认状态（按设计约定处理） | `test/session-transfer.test.ts` | 通过 |
+| TC-XFR-06 | N = 0 时 `completeTransferToNewSession` | `setup` 追加转移 entry、不追加用户消息；`withSession` 发送 `summary_result` | `test/session-transfer.test.ts` | 通过 |
+| TC-XFR-07 | N = 2 时 `completeTransferToNewSession` | `setup` 按顺序追加转移 entry、`summary_result` + 第 1 条缓存消息；`withSession` 发送第 2 条缓存消息 | `test/session-transfer.test.ts` | 通过 |
+| TC-XFR-08 | 缓存消息含图片内容 | 图片内容在会话消息中保留，顺序正确 | `test/session-transfer.test.ts` | 通过 |
+| TC-XFR-09 | `newSession` 返回 `{cancelled:true}` | 返回取消结果，由 controller 按失败处理 | `test/session-transfer.test.ts` | 通过 |
+| TC-XFR-10 | `rollbackFailedSummary` 正常回退 | 等待空闲；调用 `navigateTree(preSummaryLeafId, {summarize:false})`；追加 `pi-handoff-rollback` entry | `test/session-transfer.test.ts` | 通过 |
+| TC-XFR-11 | 回退时缓存多条文本及已有草稿 | 文本按 `\n\n` 顺序拼接到已有草稿之前；空草稿/已有草稿均保留 | `test/session-transfer.test.ts` | 通过 |
+| TC-XFR-12 | 回退时缓存包含 `ImageContent` | 图片写入临时文件并在恢复文本对应位置插入路径；不修改源数据 | `test/session-transfer.test.ts` | 通过 |
 
 ### 3.6 `settings-ui.ts`（TC-UI）
 

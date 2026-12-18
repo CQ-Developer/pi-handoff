@@ -207,6 +207,7 @@ export interface CreateE2EOptions {
   provider?: string;
   reasoning?: boolean;
   extraModelConfig?: Record<string, unknown>;
+  extraModels?: Array<Record<string, unknown>>;
   settings?: Record<string, unknown>;
   setupAgentDir?: (agentDir: string) => void;
   setupCwd?: (cwd: string) => void;
@@ -258,6 +259,7 @@ export async function createE2EEnvironment(options: CreateE2EOptions = {}): Prom
                 cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
                 ...options.extraModelConfig,
               },
+              ...(options.extraModels ?? []),
             ],
           },
         },
@@ -303,6 +305,7 @@ export interface RunPiOptions {
   extensions?: string[];
   provider?: string;
   model?: string;
+  thinking?: string;
   timeoutMs?: number;
 }
 
@@ -335,15 +338,15 @@ export async function runPi(
     "--no-themes",
     "--offline",
     "--thinking",
-    "off",
+    options.thinking ?? "off",
   ];
   for (const extension of options.extensions ?? [SOURCE_EXTENSION]) {
     args.push("--extension", extension);
   }
   args.push(...(options.args ?? []));
   const prompts = options.prompts ?? (options.prompt !== undefined ? [options.prompt] : []);
-  for (const prompt of prompts) {
-    args.push("--", prompt);
+  if (prompts.length > 0) {
+    args.push("--", ...prompts);
   }
 
   const spawnOptions: SpawnOptions = {
