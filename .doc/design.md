@@ -80,9 +80,15 @@
 - `SessionHeader` 不保存 leafId；重新打开会话时 `_buildIndex()` 将 leafId 设为文件中的最后一条 entry。因此仅移动 leaf 不会在立即退出/恢复后保留位置。
 - 可通过 `pi.appendEntry(customType, data?)` 追加 `custom` entry 作为回滚后的子节点，使文件最后一条位于回滚后的分支上，从而持久化回滚位置；`custom` entry 不参与 LLM 上下文，默认不显示在聊天中。
 
-### 1.3 总体架构（待讨论）
+### 1.3 总体架构
 
-待与用户讨论后确定核心组件划分、总结请求的启动与瞬态注入方式、状态机流转。
+- `src/index.ts`：扩展工厂，创建 `HandoffController`，注册常驻工具 `handoff_summary`、7 个事件处理器（`session_start`、`session_shutdown`、`input`、`tool_call`、`message_end`、`before_provider_request`、`agent_settled`）、`/handoff` 与 `/handoff-settings` 命令，并在设置保存时先写文件再更新内存配置。
+- `src/config.ts`：按 Pi 目录约定读取/校验 `handoff.json`、按优先级读取提示词、夹紧阈值、原子写入配置；不依赖事件系统。
+- `src/summary-tool.ts`：定义常驻工具 `handoff_summary`，执行时回调摘要并返回 `terminate: true`。
+- `src/providers.ts`：`before_provider_request` 的纯函数映射，按内置聊天 API 改写强制调用字段。
+- `src/handoff-controller.ts`：维护 `idle → summaryPending → summarizing → finalizing` 状态机，负责阈值判定、输入缓存、事件编排、内部命令调度、成功转移与失败回退。
+- `src/session-transfer.ts`：捕获/恢复跨会话状态、构造并执行 `newSession` 迁移、失败时会话树回退与编辑器恢复。
+- `src/settings-ui.ts`：`/handoff-settings` TUI 界面与按键计算，保存失败时保留旧值并显示错误。
 
 ### 1.4 关键架构决策
 
@@ -116,7 +122,7 @@
 - `session_start`：加载配置与提示词；确保 `handoff_summary` 处于激活状态；处理新会话转移标记（`reason === "new"` 时恢复模型、思考级别和非 MCP 工具）。
 - `input`：忽略 `source === "extension"`；处于 `summaryPending` / `summarizing` 时按顺序缓存消息并返回 `handled`；`idle`、`auto` 开启且达到阈值时缓存触发消息、进入 `summaryPending`、延迟启动总结请求并返回 `handled`；其他情况放行。
 - `tool_call`：`idle`、`auto` 开启且达到阈值时进入 `summaryPending`，通过 steering 排队 `summary_prompt`；后续 `tool_call` 因状态非 `idle` 不重复触发。
-- `message_end`：处于 `summaryPending` 且观察到 `summary_prompt` 用户消息时，在持久化前记录当前 leafId 为 `preSummaryLeafId`，并切换到 `summarizing`；处于 `summarizing` 且收到 assistant 消息时检查 `handoff_summary` 工具调用并记录 `summary` 参数。
+- `message_end`：处于 `summaryPending` 且观察到 `summary_prompt` 用户消息时，在持久化前记录当前 leafId 为 `preSummaryLeafId`，并切换到 `summarizing`。`summary_result` 由 `handoff_summary` 工具执行成功时的回调 `onSummaryCaptured` 记录，不再从 assistant 文本解析。
 - `agent_settled`：一次性判定结果；成功则计算 `summary_result`，进入 `finalizing`，通过内部命令创建新会话；失败/中止/无效工具调用则进入 `finalizing`，通过内部命令执行会话树回退、追加 `custom` 标记并恢复缓存消息到输入框。
 - `session_shutdown`：清理内存状态（包括进行中的总结状态与缓存）。
 - 触发 handoff 后立即进入 `summaryPending`，因此触发后到达的用户输入都进入缓存；触发前模型流式输出期间的用户输入仍按 Pi 原生机制处理。`/handoff` 在非 `idle` 状态忽略；总结期间其他内置/扩展命令按 Pi 原生行为执行，若导致 `session_shutdown` 或会话替换则清理状态并中止流程。
@@ -169,9 +175,9 @@
   - 按 `<Esc>` 关闭设置界面。
 - 组件内部缓存渲染结果，状态变化后 `invalidate()` 并调用 `tui.requestRender()`。
 
-#### 待讨论
+#### 技术选型与工程结构
 
-- 技术选型与工程结构规划（见第 2–4 节）。
+- 技术选型、工程结构与各模块接口见第 2–4 节。
 
 ## 2. 技术选型
 
@@ -221,8 +227,13 @@ pi-handoff/
     ├── config.test.ts
     ├── providers.test.ts
     ├── summary-tool.test.ts
+    ├── settings-ui.test.ts
     ├── handoff-controller.test.ts
-    └── session-transfer.test.ts
+    ├── session-transfer.test.ts
+    ├── index.test.ts
+    ├── engineering.test.ts
+    ├── docs.test.ts
+    └── e2e/                  # 真实 Pi CLI + 本地 mock 模型服务 + tmux TUI 测试
 ```
 
 模块职责：
@@ -231,7 +242,9 @@ pi-handoff/
 - `session-transfer.ts`：负责新旧会话切换、消息注入、模型/思考级别/工具继承；
 - `providers.ts`：只负责按 API 修改 payload，纯函数便于单元测试；
 - `config.ts`：负责文件读写与校验，不依赖 Pi 事件系统；
-- `settings-ui.ts`：只负责设置界面与调用配置保存接口。
+- `settings-ui.ts`：只负责设置界面与调用配置保存接口；
+- `summary-tool.ts`：只负责定义并创建 `handoff_summary` 工具；
+- `index.ts`：装配以上模块并注册工具、事件与命令。
 
 ## 4. 核心结构设计
 
@@ -320,7 +333,7 @@ class HandoffController {
 }
 ```
 
-- 持有状态机：`idle` / `summaryPending` / `summarizing` / `finalizing`。
+- 持有状态机：`idle` / `summaryPending` / `summarizing` / `finalizing`；提供只读 `getState()` 便于测试与调试。
 - 持有状态数据：`preSummaryLeafId`、`summaryToolResult`、`cachedUserMessages`、`pendingInternalAction`、当前 `config` 与 `summaryPrompt`。
 - `onSessionStart`：加载配置与提示词、确保 `handoff_summary` 激活、恢复跨会话转移状态。
 - `onInput`：忽略 `extension` 来源；总结期间缓存输入并 `handled`；空闲时按 `auto` 与阈值判定是否进入 `summaryPending`。
@@ -354,7 +367,11 @@ interface NewSessionTransferInput {
 }
 
 function captureTransferState(pi: ExtensionAPI, ctx: ExtensionContext): TransferState;
-function restoreTransferState(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>;
+function restoreTransferState(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  reason?: SessionStartEvent["reason"]
+): Promise<void>;
 function completeTransferToNewSession(
   ctx: ExtensionCommandContext,
   input: NewSessionTransferInput
@@ -367,10 +384,10 @@ function rollbackFailedSummary(
 ```
 
 - `captureTransferState`：捕获旧会话当前模型 `provider/id`、当前思考级别（`pi.getThinkingLevel()`）、激活工具列表（过滤 `mcp__*`、MCP 资源工具、`handoff_summary`）。
-- `restoreTransferState`：新扩展实例 `session_start` 且 `reason === "new"` 时读取 `pi-handoff-transfer` custom entry，查找模型后恢复模型、思考级别与 `[...tools, "handoff_summary"]`；找不到模型或恢复失败时不覆盖默认状态。
+- `restoreTransferState`：新扩展实例 `session_start` 且 `reason === "new"` 时（`reason` 可选参数供调用方守卫，省略时执行恢复）读取 `pi-handoff-transfer` custom entry，查找模型后恢复模型、思考级别与 `[...tools, "handoff_summary"]`；找不到模型或恢复失败时不覆盖默认状态，并继续恢复思考级别与工具。
 - `completeTransferToNewSession`：调用 `ctx.newSession({ parentSession, setup, withSession })`；`setup` 追加 `pi-handoff-transfer` custom entry；缓存消息 N > 0 时追加 `summary_result` 与前 N-1 条缓存消息，`withSession` 发送最后一条缓存消息；N = 0 时由 `withSession` 发送 `summary_result`；返回 `{ cancelled }`。
 - `rollbackFailedSummary`：等待空闲后 `ctx.navigateTree(preSummaryLeafId, { summarize: false })`；追加 `custom` 标记 entry 持久化 leaf；将缓存文本按 `\n\n` 拼接到现有编辑器文本之前，真正 `ImageContent` 写临时文件并在对应位置插入路径。
-- 过滤继承工具、构造新会话消息序列、格式化回退文本等纯逻辑拆分为可独立测试函数。
+- 过滤继承工具、构造新会话消息序列、格式化回退文本等纯逻辑拆分为可独立测试函数：`filterTransferableTools`、`buildNewSessionMessagePlan`、`formatRollbackText`；`restoreCachedMessagesToEditor` 供失败回退与 `preSummaryLeafId` 缺失时恢复编辑器内容。
 
 ### 4.6 `settings-ui.ts`
 
@@ -389,7 +406,7 @@ function registerHandoffSettingsCommand(
 - 界面状态：从 `getConfig()` 初始化的本地配置副本与错误信息字符串。
 - 按键：`<Tab>` 切换 `auto`；`<Up>/<Down>` 调整 `threshold ± 0.01`；`<Ctrl-Up>/<Ctrl-Down>` 调整 `threshold ± 0.1`；阈值夹紧到 `0.7`–`0.95`，到达边界不触发保存；`<Esc>` 关闭。
 - 每次修改调用 `saveConfig(next)`；成功更新本地配置并清除错误，失败不更新本地配置与显示值并在界面内显示错误信息。
-- 状态变化后 `invalidate()` 并调用 `tui.requestRender()`；阈值格式化与按键到新配置的计算拆为纯函数便于测试。
+- 状态变化后 `invalidate()` 并调用 `tui.requestRender()`；阈值格式化、步进夹紧与按键动作拆为纯函数 `formatThresholdPercent`、`adjustThreshold`、`resolveSettingsKeyAction` 便于测试。
 
 ### 4.7 `index.ts`
 
@@ -403,6 +420,6 @@ export default function (pi: ExtensionAPI): void;
 - 注册 `/handoff` 命令，处理函数调用 `controller.onHandoffCommand(args, ctx)`。
 - 注册 `/handoff-settings` 命令：`getConfig: () => controller.getConfig() ?? DEFAULT_HANDOFF_CONFIG`；`saveConfig` 先 `writeHandoffConfig(next)`，成功后调用 `controller.updateConfig(next)`。
 
-## 5. 待讨论问题
+## 5. 遗留问题
 
-无。
+无。实现与设计保持一致。

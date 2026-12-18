@@ -193,15 +193,15 @@
 
 ### T09 文档与安装说明
 
-- 状态：`[待标注]`
+- 状态：`已完成`
 - 依赖：T08
 - 工作项：
   - 编写 `README.md`：安装方式（本地/git/npm Pi package）、使用前需关闭 Pi 自动 compact（`compaction.enabled: false`）、`/handoff` 与 `/handoff-settings` 用法、配置与提示词路径、`/reload` 生效说明。
   - 核对 `feature.md` / `design.md` 与实际实现保持一致；如有偏差更新文档。
 - 交付物：`README.md` 与同步后的设计文档。
 - 测试用例：文档核对（见验收标准 4.2 的第 14 项）。
-- 测试结果：`[待回填]`
-- 验收结果：`[待回填]`
+- 测试结果：通过。文档一致性单元测试 `test/docs.test.ts`（3 项）通过；全量单元测试 83 项通过；端到端 12 项通过。记录见 `.verify/records/T09/unit.log`、`.verify/records/T09/e2e.log`。
+- 验收结果：通过。`README.md` 覆盖本地/Git/npm 安装方式、使用前关闭自动 compact（`compaction.enabled: false`）、`/handoff` 与 `/handoff-settings` 用法、配置/提示词路径与 `/reload` 生效说明；`.doc/design.md` 已同步实际实现（总体架构、模块职责、纯函数与测试结构、无“待讨论”占位）；`.doc/feature.md` 与实际默认值/路径一致。
 
 ### T10 全量验证与验收
 
@@ -374,7 +374,7 @@
 | AC-15 | `/handoff-settings` 界面与交互 | 用例 TC-UI-01 ~ TC-UI-11 | 仅 TUI 显示；参考原生 `/settings` 风格；Tab/方向键/Ctrl 方向键/Esc 行为正确；百分比显示与边界夹紧正确 | `[待回填]` |
 | AC-16 | 非 TUI 模式静默与配置警告 | 用例 TC-CTL-02、TC-UI-01 | 非 TUI 不输出额外提示；配置警告仅在 `ctx.hasUI` 时提示 | `[待回填]` |
 | AC-17 | 状态机与内部命令 | 用例 TC-CTL-05 ~ TC-CTL-20、TC-IDX-01 ~ TC-IDX-04 | 状态流转正确、防重入、内部命令消费、`/handoff` 与自动流程互不混淆、shutdown 清理 | `[待回填]` |
-| AC-18 | 文档与安装说明 | 检查 `README.md`、`feature.md`、`design.md` | 说明关闭 Pi 自动 compact 的前提、配置/提示词路径、命令与 reload 行为；文档与实现一致 | `[待回填]` |
+| AC-18 | 文档与安装说明 | 检查 `README.md`、`feature.md`、`design.md` | 说明关闭 Pi 自动 compact 的前提、配置/提示词路径、命令与 reload 行为；文档与实现一致 | 通过（`test/docs.test.ts`） |
 | AC-19 | 自动化检查全部通过 | 执行 `npm run check` | typecheck/lint/format:check/test 全部通过 | `[待回填]` |
 
 ### 4.3 手工验收场景（TUI/集成）
