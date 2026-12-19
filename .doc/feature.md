@@ -216,15 +216,16 @@ The document must be self-contained and concise enough to serve as the first mes
 
 插件注册独立的 `/handoff-settings` 命令，在 TUI 交互中设置 `Auto-Handoff`。该命令打开一个独立设置界面，效果类似输入 `/settings`；所有设置项仅在该界面中展示和操作，不对 TUI 聊天界面做任何改动。Pi 内置的 `/settings` 不提供扩展设置入口，因此不改动 Pi 本体。
 
-可设置项：
+可设置项与按键：
 
-- `auto`：通过 `<Tab>` 键切换 `true` / `false`。
+- 通过 `<Up>` / `<Down>` 在 `auto` 和 `threshold` 两行之间切换当前选中项，箭头 `→` 指向选中行，不直接修改数值。
+- `auto`：选中 `auto` 后，通过 `<Left>` / `<Right>` 切换 `true` / `false`。
 - `threshold`：
   - 界面显示为百分比（如 `90%`），内部配置值仍保存为小数（如 `0.9`）；
   - 取值范围为 `0.7`–`0.95`；
-  - 通过 `<Up>` / `<Down>` 调整，每次变化 1%（内部步进 `0.01`）；
-  - 通过 `<Ctrl-Up>` / `<Ctrl-Down>` 调整，每次变化 10%（内部步长 `0.1`）；
+  - 选中 `threshold` 后，通过 `<Left>` / `<Right>` 调整，每次变化 1%（内部步进 `0.01`）；
   - 到达边界时不再变化。
+- 按 `<Esc>` 关闭设置界面。
 
 每次修改设置项时：先将配置写回 `~/.pi/agent/pi-handoff/handoff.json`（文件不存在时自动创建），写入成功后再更新内存中的配置。
 

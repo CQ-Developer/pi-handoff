@@ -45,9 +45,8 @@ pi -e ./pi-handoff/src/index.ts
   - 已在 handoff 流程中时忽略。
   - `auto: false` 时仍可使用。
 - `/handoff-settings`：仅在 TUI 交互模式打开 `Auto-Handoff` 设置界面；非 TUI 模式静默返回。
-  - `<Tab>`：切换 `auto`。
-  - `<Up>` / `<Down>`：阈值每次 `±1%`。
-  - `<Ctrl-Up>` / `<Ctrl-Down>`：阈值每次 `±10%`。
+  - `<Up>` / `<Down>`：在 `auto` 和 `threshold` 两行之间移动当前选中项（箭头指向选中行），不修改数值。
+  - `<Left>` / `<Right>`：选中 `auto` 时切换 `true` / `false`；选中 `threshold` 时每次调整 `±1%`。
   - `<Esc>`：关闭界面。
   - 每次修改立即写入配置文件；写入失败时保持旧值并显示错误。
 

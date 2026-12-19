@@ -135,10 +135,18 @@ describe("T08 index e2e: the packaged extension entrypoint", () => {
     expect(pane).toContain("threshold");
     expect(pane).toContain("90%");
 
+    tmuxSendKeys(tmuxSocket, name, "Right");
+    await waitForPane(tmuxSocket, name, (text) => /\bfalse\b/.test(text), "auto false");
+    expect(JSON.parse(readFileSync(join(env.agentDir, "pi-handoff", "handoff.json"), "utf8"))).toEqual({
+      auto: false,
+      threshold: 0.9,
+    });
+
     tmuxSendKeys(tmuxSocket, name, "Down");
+    tmuxSendKeys(tmuxSocket, name, "Left");
     await waitForPane(tmuxSocket, name, (text) => text.includes("89%"), "threshold 89%");
     expect(JSON.parse(readFileSync(join(env.agentDir, "pi-handoff", "handoff.json"), "utf8"))).toEqual({
-      auto: true,
+      auto: false,
       threshold: 0.89,
     });
 

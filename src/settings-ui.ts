@@ -7,8 +7,13 @@ export interface HandoffSettingsOptions {
   saveConfig(next: HandoffConfig): Promise<void> | void;
 }
 
+export type SettingsSelection = "auto" | "threshold";
+
 export type SettingsKeyAction =
-  { type: "close" } | { type: "update"; config: HandoffConfig } | { type: "none" };
+  | { type: "close" }
+  | { type: "select"; selection: SettingsSelection }
+  | { type: "update"; config: HandoffConfig }
+  | { type: "none" };
 
 export function formatThresholdPercent(threshold: number): string {
   return `${Math.round(threshold * 100)}%`;
@@ -19,28 +24,30 @@ export function adjustThreshold(threshold: number, delta: number): number {
   return clampThreshold(rounded);
 }
 
-export function resolveSettingsKeyAction(config: HandoffConfig, data: string): SettingsKeyAction {
+export function resolveSettingsKeyAction(
+  selection: SettingsSelection,
+  config: HandoffConfig,
+  data: string,
+): SettingsKeyAction {
   if (matchesKey(data, "escape")) {
     return { type: "close" };
   }
-  if (matchesKey(data, "tab")) {
-    return { type: "update", config: { ...config, auto: !config.auto } };
+  if (matchesKey(data, "up")) {
+    return selection === "threshold" ? { type: "select", selection: "auto" } : { type: "none" };
   }
-
-  let delta: number | undefined;
-  if (matchesKey(data, "ctrl+up")) {
-    delta = 0.1;
-  } else if (matchesKey(data, "ctrl+down")) {
-    delta = -0.1;
-  } else if (matchesKey(data, "up")) {
-    delta = 0.01;
-  } else if (matchesKey(data, "down")) {
-    delta = -0.01;
+  if (matchesKey(data, "down")) {
+    return selection === "auto" ? { type: "select", selection: "threshold" } : { type: "none" };
   }
-
-  if (delta === undefined) {
+  const isLeft = matchesKey(data, "left");
+  const isRight = matchesKey(data, "right");
+  if (!isLeft && !isRight) {
     return { type: "none" };
   }
+
+  if (selection === "auto") {
+    return { type: "update", config: { ...config, auto: !config.auto } };
+  }
+  const delta = isLeft ? -0.01 : 0.01;
   const threshold = adjustThreshold(config.threshold, delta);
   if (threshold === config.threshold) {
     return { type: "none" };
@@ -48,19 +55,31 @@ export function resolveSettingsKeyAction(config: HandoffConfig, data: string): S
   return { type: "update", config: { ...config, threshold } };
 }
 
-function renderSettingsScreen(config: HandoffConfig, error: string | undefined, theme: Theme): string[] {
+function renderSettingsScreen(
+  config: HandoffConfig,
+  selection: SettingsSelection,
+  error: string | undefined,
+  theme: Theme,
+): string[] {
   const labelWidth = 12;
-  const row = (cursor: string, label: string, value: string) =>
-    `${cursor}${label.padEnd(labelWidth)}${value}`;
+  const row = (selected: boolean, label: string, value: string) => {
+    const cursor = selected ? theme.fg("accent", "→ ") : "  ";
+    const labelText = label.padEnd(labelWidth);
+    const labelStyled = selected ? theme.fg("accent", labelText) : labelText;
+    const valueStyled = selected ? theme.fg("accent", value) : theme.fg("muted", value);
+    return `${cursor}${labelStyled}${valueStyled}`;
+  };
+  const description =
+    selection === "auto" ? "Enable or disable automatic handoff" : "Context usage threshold (70%–95%)";
   const lines = [
     theme.fg("accent", theme.bold("Auto-Handoff")),
     "",
-    row(theme.fg("accent", "→ "), theme.fg("accent", "auto"), theme.fg("accent", String(config.auto))),
-    row("  ", theme.fg("muted", "threshold"), theme.fg("muted", formatThresholdPercent(config.threshold))),
+    row(selection === "auto", "auto", String(config.auto)),
+    row(selection === "threshold", "threshold", formatThresholdPercent(config.threshold)),
     "",
-    theme.fg("dim", "Automatically hand off to a new session when context usage reaches the threshold."),
-    theme.fg("dim", "Keep Pi auto-compact disabled (compaction.enabled: false) while using this plugin."),
-    theme.fg("dim", "Tab toggle auto · Up/Down ±1% · Ctrl-Up/Ctrl-Down ±10% · Esc close"),
+    theme.fg("dim", description),
+    "",
+    theme.fg("dim", "Up/Down select · Left/Right change · Esc close"),
   ];
   if (error) {
     lines.push("", theme.fg("error", error));
@@ -76,6 +95,7 @@ export function registerHandoffSettingsCommand(pi: ExtensionAPI, options: Handof
 
       await ctx.ui.custom<undefined>((tui, theme, _keybindings, done) => {
         let config: HandoffConfig = { ...options.getConfig() };
+        let selection: SettingsSelection = "auto";
         let error: string | undefined;
         let cachedWidth: number | undefined;
         let cachedLines: string[] | undefined;
@@ -120,15 +140,27 @@ export function registerHandoffSettingsCommand(pi: ExtensionAPI, options: Handof
           render(width: number): string[] {
             if (cachedLines !== undefined && cachedWidth === width) return cachedLines;
             cachedWidth = width;
-            cachedLines = renderSettingsScreen(config, error, theme).map((line) =>
-              truncateToWidth(line, width),
-            );
+            const border = theme.fg("border", "─".repeat(Math.max(1, width)));
+            cachedLines = [
+              border,
+              ...renderSettingsScreen(config, selection, error, theme).map((line) =>
+                truncateToWidth(line, width),
+              ),
+              border,
+            ];
             return cachedLines;
           },
           handleInput(data: string): void {
-            const action = resolveSettingsKeyAction(config, data);
+            const action = resolveSettingsKeyAction(selection, config, data);
             if (action.type === "close") {
               done(undefined);
+              return;
+            }
+            if (action.type === "select") {
+              if (selection !== action.selection) {
+                selection = action.selection;
+                requestRender();
+              }
               return;
             }
             if (action.type === "update") {

@@ -22,7 +22,8 @@ describe("T09 documentation consistency", () => {
     expect(readme).toContain("~/.pi/agent/pi-handoff/handoff.md");
     expect(readme).toContain(".pi/pi-handoff/handoff.md");
     expect(readme).toContain("/reload");
-    expect(readme).toContain("Tab");
+    expect(readme).toContain("Left");
+    expect(readme).toContain("Right");
     expect(readme).toContain("Esc");
     expect(readme).toContain("0.7");
     expect(readme).toContain("0.95");

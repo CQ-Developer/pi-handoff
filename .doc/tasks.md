@@ -139,13 +139,13 @@
   - 实现 `registerHandoffSettingsCommand(pi, { getConfig, saveConfig })`。
   - 仅 `ctx.mode === "tui"` 打开界面；非 TUI 直接返回、不提示。
   - 使用 `ctx.ui.custom` 绘制独立界面，视觉参考原生 `/settings`（标题、标签/值列、说明行、底部提示、Pi theme、`truncateToWidth`）。
-  - 交互：`<Tab>` 切换 `auto`；`<Up>/<Down>` 阈值 `±0.01`；`<Ctrl-Up>/<Ctrl-Down>` 阈值 `±0.1`；范围 `0.7`–`0.95`，边界不保存；`<Esc>` 关闭。
+  - 交互：`<Up>/<Down>` 在 `auto` / `threshold` 两行间移动当前选中项（箭头指向选中行，不修改数值）；选中 `auto` 时 `<Left>/<Right>` 切换 `true`/`false`；选中 `threshold` 时 `<Left>/<Right>` 调整阈值 `±0.01`；范围 `0.7`–`0.95`，边界不保存；`<Esc>` 关闭。
   - 每次修改调用 `saveConfig(next)`；成功更新本地显示，失败保持旧值并在界面内显示错误信息。
   - 状态变化后 `invalidate()` + `tui.requestRender()`；阈值百分比格式化、按键动作计算、边界夹紧拆为纯函数。
 - 交付物：`src/settings-ui.ts` 与 `test/settings-ui.test.ts`。
 - 测试用例：见 TC-UI-01 ~ TC-UI-11。
-- 测试结果：通过。单元测试 `test/settings-ui.test.ts`（11 项）覆盖 `TC-UI-01` ~ `TC-UI-11` 全部通过；全量单元测试 57 项通过；端到端 `test/e2e/t06-settings-ui.e2e.test.ts`（2 项）通过（真实 Pi TUI 中打开 `/handoff-settings`，Tab/Up/Ctrl-Up/Esc 交互与配置文件落盘正确；非 TUI 模式下静默返回）。记录见 `.verify/records/T06/unit.log`、`.verify/records/T06/e2e.log`。
-- 验收结果：通过。非 TUI 静默；界面使用 Pi theme 与 `truncateToWidth`，布局与提示符合参考风格；Tab/方向键/Ctrl 方向键/Esc 行为、百分比显示、边界夹紧与无变化不保存均正确；保存成功更新显示并清除错误，保存失败保留旧值并显示错误；状态变化调用 `invalidate` + `requestRender` 且有渲染缓存。
+- 测试结果：通过。单元测试 `test/settings-ui.test.ts`（11 项）覆盖 `TC-UI-01` ~ `TC-UI-11` 全部通过；全量单元测试 83 项通过；端到端 `test/e2e/t06-settings-ui.e2e.test.ts`（2 项）通过（真实 Pi TUI 中打开 `/handoff-settings`，Up/Down/Left/Right/Esc 交互与配置文件落盘正确；非 TUI 模式下静默返回）。记录见 `.verify/records/T06/unit.log`、`.verify/records/T06/e2e.log`。
+- 验收结果：通过。非 TUI 静默；界面使用 Pi theme 与 `truncateToWidth`，布局与提示符合参考风格；`Up/Down` 仅在 `auto` / `threshold` 间移动箭头且不保存，选中 `auto` 时 `Left/Right` 切换 `true`/`false`，选中 `threshold` 时 `Left/Right` 每次 `±1%`，`Esc` 关闭；百分比显示、边界夹紧与无变化不保存均正确；保存成功更新显示并清除错误，保存失败保留旧值并显示错误；状态变化调用 `invalidate` + `requestRender` 且有渲染缓存。
 
 ### T07 `handoff-controller.ts` 状态机与事件处理
 
@@ -295,11 +295,11 @@
 |---|---|---|---|---|
 | TC-UI-01 | 非 TUI 模式执行 `/handoff-settings` | 直接返回，不调用 `ctx.ui.custom`，无提示输出 | `test/settings-ui.test.ts` | 通过 |
 | TC-UI-02 | 阈值格式化纯函数 | `0.9` → `90%`、`0.7` → `70%`、`0.95` → `95%` | `test/settings-ui.test.ts` | 通过 |
-| TC-UI-03 | 阈值步进与边界夹紧纯函数 | Up/Down 每次 `±0.01`；Ctrl 每次 `±0.1`；越界夹紧到 `0.7`/`0.95`；边界无变化 | `test/settings-ui.test.ts` | 通过 |
-| TC-UI-04 | 按 `<Tab>` | 切换 `auto` 并调用 `saveConfig` | `test/settings-ui.test.ts` | 通过 |
-| TC-UI-05 | 按 `<Up>/<Down>` | `threshold` 变化 1% 并调用 `saveConfig` | `test/settings-ui.test.ts` | 通过 |
-| TC-UI-06 | 按 `<Ctrl-Up>/<Ctrl-Down>` | `threshold` 变化 10% 并调用 `saveConfig` | `test/settings-ui.test.ts` | 通过 |
-| TC-UI-07 | 已达边界继续按方向键 | 不变化、不调用 `saveConfig` | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-03 | 选中项切换与按键动作纯函数 | Up/Down 在 auto/threshold 间切换；选中 auto 时 Left/Right 切换 auto；选中 threshold 时 Left/Right 每次 `±0.01`；越界夹紧到 `0.7`/`0.95`；边界无变化；Tab/Ctrl-Up/Ctrl-Down 不处理 | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-04 | 选中 `auto` 时按 `<Left>/<Right>` | 切换 `auto` 并调用 `saveConfig` | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-05 | 按 `<Up>/<Down>` | 在 `auto`/`threshold` 间移动箭头，不修改数值、不调用 `saveConfig`，触发重渲染 | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-06 | 选中 `threshold` 后按 `<Left>/<Right>` | 阈值变化 1% 并调用 `saveConfig`；`Tab` 与 `<Ctrl-Up>/<Ctrl-Down>` 不处理 | `test/settings-ui.test.ts` | 通过 |
+| TC-UI-07 | 选中 `threshold` 后已达边界继续按 Left/Right | 不变化、不调用 `saveConfig` | `test/settings-ui.test.ts` | 通过 |
 | TC-UI-08 | 按 `<Esc>` | 调用完成回调关闭界面 | `test/settings-ui.test.ts` | 通过 |
 | TC-UI-09 | `saveConfig` 成功 | 更新界面本地值，清除错误信息 | `test/settings-ui.test.ts` | 通过 |
 | TC-UI-10 | `saveConfig` 抛错 | 保留旧值，显示错误信息，不更新内存显示 | `test/settings-ui.test.ts` | 通过 |
@@ -370,7 +370,7 @@
 | AC-12 | `summary_result` 提取与成功条件 | 用例 TC-TOOL-03、TC-CTL-13/14 | `summary_result` 取工具参数 `summary` 原值；正常完成且调用工具才成功；不额外裁剪 | 通过（TC-TOOL-03、TC-CTL-13/14/15；e2e 原样传入 summary，无工具调用/中止/截断按失败） |
 | AC-13 | 失败/中止回退 | 用例 TC-XFR-10 ~ TC-XFR-12、TC-CTL-15/17/19 | 未创建新会话；通过会话树回退到总结前；追加自定义标记持久化；分支保留但不进当前上下文；缓存消息回退输入框 | 通过（TC-XFR-10~12、TC-CTL-15/17/19；T05/T07 e2e 会话树回退、标记持久化与 RPC 编辑器恢复） |
 | AC-14 | 新会话消息注入与状态继承 | 用例 TC-XFR-01 ~ TC-XFR-09、TC-CTL-03 | 继承模型、思考级别、非 MCP 非 `handoff_summary` 工具；N=0/N>0 消息顺序正确；初始请求一次性发送；MCP 自动恢复不记录 | 通过（TC-XFR-01~09、TC-CTL-03；T05 e2e 模型/思考级别/工具与图片消息继承） |
-| AC-15 | `/handoff-settings` 界面与交互 | 用例 TC-UI-01 ~ TC-UI-11 | 仅 TUI 显示；参考原生 `/settings` 风格；Tab/方向键/Ctrl 方向键/Esc 行为正确；百分比显示与边界夹紧正确 | 通过（TC-UI-01~11；T06/T08/T10 tmux 真实 TUI 交互与窄终端） |
+| AC-15 | `/handoff-settings` 界面与交互 | 用例 TC-UI-01 ~ TC-UI-11 | 仅 TUI 显示；参考原生 `/settings` 风格；Up/Down 切换选中项、Left/Right 切换 auto 或调整阈值、Esc 关闭行为正确；百分比显示与边界夹紧正确 | 通过（TC-UI-01~11；T06/T08/T10 tmux 真实 TUI 交互与窄终端） |
 | AC-16 | 非 TUI 模式静默与配置警告 | 用例 TC-CTL-02、TC-UI-01 | 非 TUI 不输出额外提示；配置警告仅在 `ctx.hasUI` 时提示 | 通过（TC-CTL-02、TC-UI-01；T06 非 TUI e2e 静默） |
 | AC-17 | 状态机与内部命令 | 用例 TC-CTL-05 ~ TC-CTL-20、TC-IDX-01 ~ TC-IDX-04 | 状态流转正确、防重入、内部命令消费、`/handoff` 与自动流程互不混淆、shutdown 清理 | 通过（TC-CTL-05~20、TC-IDX-01~04；T07/T10 RPC/JSON e2e） |
 | AC-18 | 文档与安装说明 | 检查 `README.md`、`feature.md`、`design.md` | 说明关闭 Pi 自动 compact 的前提、配置/提示词路径、命令与 reload 行为；文档与实现一致 | 通过（test/docs.test.ts） |
@@ -380,7 +380,7 @@
 
 | 编号 | 场景 | 步骤 | 预期结果 | 验收结果 |
 |---|---|---|---|---|
-| AC-MAN-01 | `/handoff-settings` 界面外观 | 在 TUI 执行 `/handoff-settings`，调整窗口宽度，按 Tab/Up/Down/Ctrl-Up/Ctrl-Down/Esc | 外观接近 Pi 原生 `/settings`；按键与显示符合需求；窄终端正常截断；Esc 正常关闭；聊天区未被修改 | 通过（真实 TUI tmux 自动化：标题/标签值列/说明/提示、Tab/Up/Down/Ctrl-Up/Esc、46 列窄终端正常显示与关闭） |
+| AC-MAN-01 | `/handoff-settings` 界面外观 | 在 TUI 执行 `/handoff-settings`，调整窗口宽度，按 Up/Down/Left/Right/Esc | 外观接近 Pi 原生 `/settings`；按键与显示符合需求；窄终端正常截断；Esc 正常关闭；聊天区未被修改 | 通过（真实 TUI tmux 自动化：标题/标签值列/说明/提示、Up/Down/Left/Right/Esc、46 列窄终端正常显示与关闭） |
 | AC-MAN-02 | 配置写入 | 在设置界面修改设置，然后检查 `~/.pi/agent/pi-handoff/handoff.json` | 文件内容与界面一致；写入后无需 `/reload` 生效 | 通过（T06/T08/T10：界面修改后 handoff.json 内容与界面一致，无需 /reload 立即生效） |
 | AC-MAN-03 | 手动 `/handoff` | 空闲时执行 `/handoff`；流式输出时执行 `/handoff` | 旧会话按预期产生 `summary_prompt`/工具调用/工具结果；新会话第一条用户消息为 `summary_result` 并触发响应 | 通过（T10 RPC 真实环境：空闲/流式 /handoff；旧会话含 summary_prompt/工具调用/工具结果，新会话首条为 summary_result 并触发响应） |
 | AC-MAN-04 | 实际自动 handoff | 关闭 Pi 自动 compact 后，在工具循环或用户输入场景触发阈值 | 自动触发总结、创建新会话并继续工作；旧会话/新会话消息顺序符合设计 | 通过（T07/T08 工具循环触发自动 handoff；T10 用户输入触发自动 handoff 成功；T07 失败回退路径） |

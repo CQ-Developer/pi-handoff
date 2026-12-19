@@ -202,7 +202,8 @@ describe("index extension assembly (TC-IDX-01 ~ TC-IDX-04)", () => {
 
     const settingsHandler = commands.get("handoff-settings").handler;
     const first = await openSettingsComponent(settingsHandler);
-    first.component.handleInput("\x1b[A"); // Up: 0.90 -> 0.91
+    first.component.handleInput("\x1b[B"); // Down: select threshold
+    first.component.handleInput("\x1b[C"); // Right: 0.90 -> 0.91
     expect(JSON.parse(readFileSync(join(agentDir, "pi-handoff", "handoff.json"), "utf8"))).toEqual({
       auto: true,
       threshold: 0.91,
@@ -227,7 +228,7 @@ describe("index extension assembly (TC-IDX-01 ~ TC-IDX-04)", () => {
     // Make the config directory path unwritable by replacing it with a file.
     rmSync(join(agentDir, "pi-handoff"), { recursive: true, force: true });
     writeFile(join(agentDir, "pi-handoff"), "blocked");
-    first.component.handleInput("\t");
+    first.component.handleInput("\x1b[C"); // Right: toggle auto
     const failedRender = first.component.render(160).join("\n");
     expect(failedRender).toContain("Failed to save handoff settings");
     expect(failedRender).toContain("true");

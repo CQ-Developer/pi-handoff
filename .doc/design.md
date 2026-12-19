@@ -164,14 +164,15 @@
   - 触发时只使用内存中已加载的配置和提示词，不重新读取文件；外部修改通过 `/reload` 重新触发 `session_start` 后生效。
 - 配置写入流程：每次修改时先用内存新值构造完整 JSON，写入同目录临时文件后重命名到 `handoff.json`（目录不存在时自动创建），写入成功后才更新内存配置和界面显示值；写入失败时不更新内存和显示值，并在设置界面内显示错误信息。
 - `/handoff-settings` 仅在 `ctx.mode === "tui"` 时打开，非 TUI 直接返回、不输出提示。
-- 设置界面使用 `ctx.ui.custom` 绘制，视觉与布局参考 Pi 原生 `/settings`（`SettingsList` 风格）：使用 Pi theme、标题/标签-值列、当前选中指示、描述行与底部按键提示，窄终端使用 `truncateToWidth` 截断，不修改聊天区。参考图：
+- 设置界面使用 `ctx.ui.custom` 绘制，视觉与布局参考 Pi 原生 `/settings`（`SettingsList` 风格）：顶部/底部使用 `theme.fg("border", ...)` 绘制与原生 `DynamicBorder` 一致的通栏横线（与上方消息区域、下方指标信息隔开），内部使用 Pi theme、标题/标签-值列、当前选中指示、随选中项变化的简短描述行与底部按键提示（描述与按键提示之间保留一个空行），窄终端使用 `truncateToWidth` 截断，不修改聊天区。参考图：
 
   ![Pi native /settings reference](./assets/pi-settings.png)
 
 - 设置项与交互：
   - 标题/分组名：`Auto-Handoff`；
-  - `auto` 行显示 `true` / `false`，按 `<Tab>` 切换；
-  - `threshold` 行显示百分比（如 `90%`），按 `<Up>` / `<Down>` 每次 `±1%`，按 `<Ctrl-Up>` / `<Ctrl-Down>` 每次 `±10%`，到达 `70%` / `95%` 边界后停止变化；
+  - `<Up>` / `<Down>` 在 `auto` 和 `threshold` 两行之间切换当前选中项，箭头指向选中行，不直接修改数值；
+  - `auto` 行显示 `true` / `false`，选中 `auto` 后按 `<Left>` / `<Right>` 切换；
+  - `threshold` 行显示百分比（如 `90%`），选中 `threshold` 后按 `<Left>` / `<Right>` 每次 `±1%`，到达 `70%` / `95%` 边界后停止变化；
   - 按 `<Esc>` 关闭设置界面。
 - 组件内部缓存渲染结果，状态变化后 `invalidate()` 并调用 `tui.requestRender()`。
 
@@ -403,8 +404,9 @@ function registerHandoffSettingsCommand(
 
 - 注册 `/handoff-settings` 命令；非 TUI 模式直接返回、不提示。
 - 使用 `ctx.ui.custom` 绘制独立设置界面，视觉参考原生 `/settings` 的 `SettingsList` 风格；使用 Pi theme 与 `truncateToWidth`。
-- 界面状态：从 `getConfig()` 初始化的本地配置副本与错误信息字符串。
-- 按键：`<Tab>` 切换 `auto`；`<Up>/<Down>` 调整 `threshold ± 0.01`；`<Ctrl-Up>/<Ctrl-Down>` 调整 `threshold ± 0.1`；阈值夹紧到 `0.7`–`0.95`，到达边界不触发保存；`<Esc>` 关闭。
+- 界面布局：顶部/底部横线（`theme.fg("border", "─".repeat(width))`，与 Pi 原生 `DynamicBorder` 的 `theme.fg("border", ...)` 一致）、标题、标签/值列、空行、随选中项变化的简短描述、空行、底部按键提示；`auto` 选中时描述为 `Enable or disable automatic handoff`，`threshold` 选中时描述为 `Context usage threshold (70%–95%)`。
+- 界面状态：从 `getConfig()` 初始化的本地配置副本、当前选中项 `auto` / `threshold`（初始为 `auto`）与错误信息字符串。
+- 按键：`<Up>/<Down>` 在 `auto` / `threshold` 之间切换选中项（不保存配置）；选中 `auto` 时 `<Left>/<Right>` 切换 `auto` 的 `true` / `false`；选中 `threshold` 时 `<Left>/<Right>` 调整 `threshold ± 0.01`；阈值夹紧到 `0.7`–`0.95`，到达边界不触发保存；`<Esc>` 关闭。
 - 每次修改调用 `saveConfig(next)`；成功更新本地配置并清除错误，失败不更新本地配置与显示值并在界面内显示错误信息。
 - 状态变化后 `invalidate()` 并调用 `tui.requestRender()`；阈值格式化、步进夹紧与按键动作拆为纯函数 `formatThresholdPercent`、`adjustThreshold`、`resolveSettingsKeyAction` 便于测试。
 

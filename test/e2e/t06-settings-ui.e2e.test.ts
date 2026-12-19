@@ -35,7 +35,7 @@ function readConfig(environment: E2EEnvironment): { auto: boolean; threshold: nu
 }
 
 describe("T06 settings UI e2e: real Pi TUI and silent non-TUI behavior", () => {
-  it("opens /handoff-settings in the real TUI, edits with Tab/Up/Ctrl-Up/Esc, and persists", async () => {
+  it("opens /handoff-settings in the real TUI, moves selection with Up/Down, edits with Left/Right, and persists", async () => {
     expect(hasTmux()).toBe(true);
     env = await createE2EEnvironment();
     tmuxSocket = `pi-handoff-t06-${process.pid}-${Date.now()}`;
@@ -92,9 +92,10 @@ describe("T06 settings UI e2e: real Pi TUI and silent non-TUI behavior", () => {
     expect(pane).toContain("true");
     expect(pane).toContain("threshold");
     expect(pane).toContain("90%");
-    expect(pane).toContain("Tab toggle auto");
+    expect(pane).toContain("Up/Down select");
 
-    tmuxSendKeys(tmuxSocket, name, "Tab");
+    // Left/Right toggles auto while auto is selected.
+    tmuxSendKeys(tmuxSocket, name, "Left");
     await waitForPane(
       tmuxSocket,
       name,
@@ -103,23 +104,36 @@ describe("T06 settings UI e2e: real Pi TUI and silent non-TUI behavior", () => {
     );
     expect(readConfig(env)).toEqual({ auto: false, threshold: 0.9 });
 
-    tmuxSendKeys(tmuxSocket, name, "Up");
+    // Down moves the selection arrow to threshold; Right adjusts the selected threshold.
+    tmuxSendKeys(tmuxSocket, name, "Down");
+    tmuxSendKeys(tmuxSocket, name, "Right");
     await waitForPane(tmuxSocket, name, (text) => text.includes("91%"), "threshold 91%");
     expect(readConfig(env)).toEqual({ auto: false, threshold: 0.91 });
 
-    tmuxSendKeys(tmuxSocket, name, "C-Up");
+    tmuxSendKeys(tmuxSocket, name, "Right", "Right", "Right", "Right");
     await waitForPane(tmuxSocket, name, (text) => text.includes("95%"), "threshold clamped to 95%");
     expect(readConfig(env)).toEqual({ auto: false, threshold: 0.95 });
 
-    tmuxSendKeys(tmuxSocket, name, "Up");
+    tmuxSendKeys(tmuxSocket, name, "Right");
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 400));
     pane = tmuxCapturePane(tmuxSocket, name);
     expect(pane).toContain("95%");
     expect(readConfig(env)).toEqual({ auto: false, threshold: 0.95 });
 
+    // Up returns selection to auto; Right toggles auto back to true.
+    tmuxSendKeys(tmuxSocket, name, "Up");
+    tmuxSendKeys(tmuxSocket, name, "Right");
+    await waitForPane(
+      tmuxSocket,
+      name,
+      (text) => text.includes("Auto-Handoff") && /\btrue\b/.test(text),
+      "auto true",
+    );
+    expect(readConfig(env)).toEqual({ auto: true, threshold: 0.95 });
+
     tmuxSendKeys(tmuxSocket, name, "Escape");
     await waitForPane(tmuxSocket, name, (text) => !text.includes("Auto-Handoff"), "settings screen to close");
-    expect(readConfig(env)).toEqual({ auto: false, threshold: 0.95 });
+    expect(readConfig(env)).toEqual({ auto: true, threshold: 0.95 });
   });
 
   it("returns silently for /handoff-settings outside TUI mode", async () => {

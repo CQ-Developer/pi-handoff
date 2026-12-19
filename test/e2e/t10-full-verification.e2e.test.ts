@@ -276,11 +276,12 @@ describe("T10 full real-environment verification", () => {
     expect(pane).toContain("90%");
     expect(pane).toContain("threshold");
 
-    tmuxSendKeys(tmuxSocket, name, "C-Up");
-    await waitForPane(tmuxSocket, name, (text) => text.includes("95%"), "narrow threshold 95%");
+    tmuxSendKeys(tmuxSocket, name, "Down");
+    tmuxSendKeys(tmuxSocket, name, "Right");
+    await waitForPane(tmuxSocket, name, (text) => text.includes("91%"), "narrow threshold 91%");
     expect(JSON.parse(readFileSync(join(env.agentDir, "pi-handoff", "handoff.json"), "utf8"))).toEqual({
       auto: true,
-      threshold: 0.95,
+      threshold: 0.91,
     });
     tmuxSendKeys(tmuxSocket, name, "Escape");
     await waitForPane(tmuxSocket, name, (text) => !text.includes("Auto-Handoff"), "settings screen to close");
