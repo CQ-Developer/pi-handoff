@@ -61,7 +61,7 @@ describe("T09 documentation consistency", () => {
     expect(pkg.publishConfig?.access).toBe("public");
     expect(pkg.files).toContain("src");
     expect(read("LICENSE")).toContain("MIT License");
-    expect(read("CHANGELOG.md")).toContain("## [0.1.0]");
+    expect(read("CHANGELOG.md")).toContain("## [1.0.0]");
     expect(read(".github/workflows/release.yml")).toContain("npm publish --access public --provenance");
     expect(read(".github/workflows/release.yml")).toContain("@chen_hu_hu/pi-handoff");
     expect(read(".github/workflows/ci.yml")).toContain("branches:\n      - main");

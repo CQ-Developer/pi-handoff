@@ -1,6 +1,6 @@
 {
   "name": "@chen_hu_hu/pi-handoff",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Automatic handoff extension for Pi: summarize the session and continue in a new session when context usage reaches a threshold.",
   "license": "MIT",
   "author": "CQ-Developer",
