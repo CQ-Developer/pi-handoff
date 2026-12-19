@@ -1,10 +1,10 @@
 # pi-handoff
 
-自动 Handoff 插件：在上下文使用率达到阈值时，让模型总结当前会话并开启新会话继续执行任务。
+Automatic handoff extension for Pi: when context usage reaches the threshold, ask the model to summarize the current session and continue the task in a new session.
 
-## 使用前提
+## Prerequisite
 
-安装插件时需关闭 Pi 的自动 compact（`compaction.enabled: false`）。编辑 `~/.pi/agent/settings.json`：
+Disable Pi's automatic compaction before using this extension (`compaction.enabled: false`). Edit `~/.pi/agent/settings.json`:
 
 ```json
 {
@@ -14,72 +14,72 @@
 }
 ```
 
-插件不检测、不修改、不干预该设置；如果之后重新开启自动 compact，需要自行承担与 handoff 同时触发的后果。
+The extension does not detect, modify, or override this setting. If automatic compaction is re-enabled later, you are responsible for any interaction between compaction and handoff.
 
-## 安装
+## Install
 
-支持本地目录、Git 仓库和 npm 三种 Pi package 安装方式（将示例中的路径/地址替换为实际值）：
+Support is available for local directories, Git repositories, and npm packages (replace the example paths and sources as needed):
 
 ```bash
-# 本地目录
+# Local directory
 pi install ./pi-handoff
 
-# Git 仓库（可固定分支、标签或提交）
+# Git repository (optionally pin a branch, tag, or commit)
 pi install git:github.com/CQ-Developer/pi-handoff@v0.1.0
 
-# npm 包
+# npm package
 pi install npm:@chen_hu_hu/pi-handoff@0.1.0
 ```
 
-临时试用不必安装：
+Try it without installing:
 
 ```bash
 pi -e ./pi-handoff/src/index.ts
 ```
 
-## 命令
+## Commands
 
-- `/handoff`：手动触发 handoff，不接受参数。
-  - 空闲时直接发送总结提示词并开始总结。
-  - 模型正在流式输出时通过 steering 排队，当前 turn 的工具调用与结果完成后发送。
-  - 已在 handoff 流程中时忽略。
-  - `auto: false` 时仍可使用。
-- `/handoff-settings`：仅在 TUI 交互模式打开 `Auto-Handoff` 设置界面；非 TUI 模式静默返回。
-  - `<Up>` / `<Down>`：在 `auto` 和 `threshold` 两行之间移动当前选中项（箭头指向选中行），不修改数值。
-  - `<Left>` / `<Right>`：选中 `auto` 时切换 `true` / `false`；选中 `threshold` 时每次调整 `±1%`。
-  - `<Esc>`：关闭界面。
-  - 每次修改立即写入配置文件；写入失败时保持旧值并显示错误。
+- `/handoff`: manually trigger handoff. Does not accept arguments.
+  - When idle, sends the summary prompt immediately and starts summarization.
+  - While the model is streaming, queues the summary prompt through steering; it is sent after the current turn's tool calls and results finish.
+  - Ignored if a handoff is already in progress.
+  - Still available when `auto: false`.
+- `/handoff-settings`: opens the `Auto-Handoff` settings screen in TUI mode only; returns silently in non-TUI modes.
+  - `<Up>` / `<Down>`: moves the selection between the `auto` and `threshold` rows (the arrow marks the selected row) without changing values.
+  - `<Left>` / `<Right>`: toggles `true` / `false` when `auto` is selected; adjusts the threshold by `±1%` when `threshold` is selected.
+  - `<Esc>`: closes the screen.
+  - Every change is written to the config file immediately; if writing fails, the old value is kept and an error is shown.
 
-## 自动触发
+## Automatic Triggering
 
-默认配置为 `{"auto":true,"threshold":0.9}`，即在上下文使用率达到 90% 时触发。插件只在两种时机判定：
+The default config is `{"auto":true,"threshold":0.9}`, which triggers at 90% context usage. The extension checks the threshold at two points only:
 
-- 收到工具调用请求时：达到阈值则正常执行工具，并把 `summary_prompt` 作为最后一条用户消息通过 steering 发送。
-- 收到用户输入时：达到阈值则缓存该输入，先完成总结再在新会话中连同 `summary_result` 一起发送。
+- When a tool call is requested: if the threshold is reached, the tool runs normally and `summary_prompt` is queued through steering as the last user message.
+- When user input arrives: if the threshold is reached, the input is cached; summarization runs first, then the cached input is sent in the new session together with `summary_result`.
 
-总结期间到达的用户输入按顺序缓存（文本与图片均保留），不会进入旧会话。总结成功时创建新会话，新会话第一条消息为 `summary_result`，随后发送缓存的用户消息；新会话继承旧会话的模型、思考级别和非 MCP 工具选择。总结失败或新会话创建被取消时，会话树回退到总结前分支并追加回滚标记，缓存的用户消息恢复到编辑器。
+User input received during summarization is cached in order (text and images preserved) and never enters the old session. On success, a new session is created with `summary_result` as its first message, followed by cached user messages; the new session inherits the old session's model, thinking level, and non-MCP tool selection. If summarization fails or new-session creation is cancelled, the session tree rolls back to the pre-summary branch, a rollback marker is appended, and cached user messages are restored to the editor.
 
-## 配置与提示词
+## Configuration and Summary Prompt
 
-- 配置文件：`~/.pi/agent/pi-handoff/handoff.json`
-  - `auto`：布尔值，默认 `true`，控制自动触发；不影响手动 `/handoff`。
-  - `threshold`：`0.7`–`0.95`，默认 `0.9`，超出范围自动夹紧。
-  - 文件不存在时使用默认值；解析失败、字段缺失或类型错误时按字段回退默认值并在有 UI 时提示警告。
-- 总结提示词优先级：
-  1. 项目 `.pi/pi-handoff/handoff.md`（仅项目受信任时生效）
-  2. 全局 `~/.pi/agent/pi-handoff/handoff.md`
-  3. 内置系统预制提示词
-  - 文件不存在、读取失败或去除空白后为空时回退下一优先级；有效内容原样使用。
+- Config file: `~/.pi/agent/pi-handoff/handoff.json`
+  - `auto`: boolean, default `true`; controls automatic triggering only and does not affect manual `/handoff`.
+  - `threshold`: `0.7`–`0.95`, default `0.9`; values outside the range are clamped.
+  - If the file is missing, defaults are used. Parse failures, missing fields, or wrong types fall back per field to defaults and produce warnings when a UI is available.
+- Summary prompt priority:
+  1. Project `.pi/pi-handoff/handoff.md` (only when the project is trusted)
+  2. Global `~/.pi/agent/pi-handoff/handoff.md`
+  3. Built-in system prompt
+  - Missing files, read failures, or content that is empty after trimming fall back to the next priority; valid content is used verbatim.
 
-配置与提示词在扩展加载 / 会话初始化时读取。外部修改文件后通过 `/reload` 重新生效；通过 `/handoff-settings` 修改设置时无需 `/reload`。
+Config and prompt are read when the extension loads or the session initializes. External file changes take effect after `/reload`; changes made through `/handoff-settings` take effect immediately without `/reload`.
 
-## 工作方式与限制
+## How It Works and Limitations
 
-- `handoff_summary` 工具常驻激活，通过 `before_provider_request` 强制总结请求调用该工具；仅支持 Pi 内置聊天 API，`pi-virtual` 与未知自定义 API 不改写请求 payload。
-- 总结成功条件为总结请求正常完成且成功调用 `handoff_summary`；未调用工具、报错、中止或截断均按失败回退处理。
-- 不修改 Pi 本体，不引入运行时第三方依赖；Pi 宿主包声明在 `peerDependencies`。
+- The `handoff_summary` tool stays permanently active, and summary requests are forced to call it through `before_provider_request`. Only Pi's built-in chat APIs are supported; request payloads are left unchanged for `pi-virtual` and unknown custom APIs.
+- Summarization succeeds only when the request completes normally and `handoff_summary` is called successfully; missing tool calls, errors, aborts, and truncation all trigger failure rollback.
+- Pi itself is not modified and there are no third-party runtime dependencies; Pi host packages are declared in `peerDependencies`.
 
-## 开发
+## Development
 
 ```bash
 npm install
@@ -88,5 +88,5 @@ npm run test:unit
 npm run test:e2e
 ```
 
-- `npm run check` 依次执行 `typecheck`、`lint`、`format:check`、`test`（单元测试 + 端到端测试）。
-- 端到端测试启动真实 `pi` CLI，使用本地 mock OpenAI-completions 服务，不访问真实模型；TUI 测试需要 `tmux`。
+- `npm run check` runs `typecheck`, `lint`, `format:check`, and `test` (unit + end-to-end tests) in order.
+- End-to-end tests start the real `pi` CLI against a local mock OpenAI-completions server and never call a real model; TUI tests require `tmux`.
