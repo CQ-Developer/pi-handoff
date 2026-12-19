@@ -1,66 +1,66 @@
-# 自动 Handoff 插件需求文档
+# Automatic Handoff Extension Requirements
 
-## 1. 项目背景
+## 1. Background
 
-Pi Coding Agent 在执行长程任务时，模型会不断思考并调用工具，上下文持续增长。当上下文使用率达到阈值时，插件需要自动执行 handoff：让模型总结当前会话，并以总结内容开启新会话，使任务能够在新会话中继续执行。默认阈值为 90%（配置值 `0.9`）。
+When Pi Coding Agent works on long-running tasks, the model keeps thinking and calling tools, and context grows continuously. When context usage reaches the threshold, the extension must perform a handoff automatically: ask the model to summarize the current session and start a new session from that summary so work can continue. The default threshold is 90% (config value `0.9`).
 
-Pi 源码位置：`~/project/github/pi`。
+Pi source location: `~/project/github/pi`.
 
-术语约定：
+Terminology:
 
-- `summary_prompt`：请求模型总结当前会话的提示词模板。
-- `summary_result`：模型调用 `handoff_summary` 工具时参数中的 `summary` 字符串，即交接文档文本。
+- `summary_prompt`: the prompt template that asks the model to summarize the current session.
+- `summary_result`: the `summary` string argument passed by the model when it calls the `handoff_summary` tool, i.e. the handover document text.
 
-## 2. 范围与前提
+## 2. Scope and Assumptions
 
-- 插件以独立 extension 实现，不修改 Pi 本体。
-- 安装插件时需关闭 Pi 的自动 compact（`compaction.enabled: false`）。插件不检测、不修改、不干预用户之后是否手动重新开启自动 compact。
-- 新会话继承旧会话当前的模型、思考级别和工具选择。
-- 新会话不追加额外的继续执行指令；继续执行未完成任务的要求体现在 `summary_prompt` 中，由模型写入 `summary_result`。
-- `auto` 配置只控制是否自动触发 handoff；`auto: false` 时手动 `/handoff` 仍然可用。
-- 核心 handoff 逻辑不限制运行模式，在 Pi 支持的 TUI、RPC、print、json 模式下均按相同事件触发；非 TUI 模式不做额外提示。
-- `/handoff-settings` 仅在 TUI 交互模式可用；非 TUI 模式下不提供设置界面，也不做额外提示。
+- The extension is implemented as an independent extension without modifying Pi itself.
+- Pi's automatic compaction must be disabled when installing the extension (`compaction.enabled: false`). The extension does not detect, modify, or override whether the user later re-enables automatic compaction.
+- The new session inherits the old session's current model, thinking level, and tool selection.
+- No extra continuation instruction is appended to the new session; the requirement to continue unfinished work is included in `summary_prompt` and written into `summary_result` by the model.
+- The `auto` setting only controls automatic triggering; manual `/handoff` remains available when `auto: false`.
+- Core handoff logic is not limited by run mode and triggers from the same events in Pi's TUI, RPC, print, and json modes; non-TUI modes show no additional prompts.
+- `/handoff-settings` is available only in interactive TUI mode; non-TUI modes provide no settings screen and show no additional prompts.
 
-## 3. Handoff 机制
+## 3. Handoff Mechanism
 
-1. 上下文达到阈值并触发 handoff 时，将 `summary_prompt` 作为用户消息发送给模型，请求模型总结当前会话的完整内容。
-2. 获得 `summary_result` 后，开启新会话。
-3. 在新会话中，将 `summary_result` 作为第一条用户消息发送给模型。
-   - 工具调用触发时：新会话的消息为系统提示和 `summary_result`。
-   - 用户输入触发时：新会话的消息为系统提示、`summary_result`，以及按顺序缓存的用户消息；这些消息在同一次初始模型请求中一起发送。
+1. When context reaches the threshold and handoff is triggered, `summary_prompt` is sent to the model as a user message, asking it to summarize the full current session.
+2. Once `summary_result` is obtained, a new session is started.
+3. In the new session, `summary_result` is sent to the model as the first user message.
+   - When triggered by a tool call: the new session messages are the system prompt and `summary_result`.
+   - When triggered by user input: the new session messages are the system prompt, `summary_result`, and cached user messages in order; all are sent together in the first model request.
 
-## 4. 触发机制
+## 4. Triggering Mechanism
 
-### 4.1 阈值判定规则
+### 4.1 Threshold Rules
 
-- 上下文使用率定义为当前上下文 token 数与模型上下文窗口的比值。
-- 当上下文使用率不可用或无法确定时，不触发 handoff。
-- 上下文使用率达到阈值（`>= threshold`）时满足触发条件。
-- 只在以下两个时机判定：收到工具调用请求时、收到用户输入时；不在工具结果返回后或用户消息写入上下文后额外判定。
-- 工具调用触发时，阈值判定发生在收到工具调用请求时，工具结果尚未产生，因此工具结果不参与“是否达到阈值”的判定；但判定达到阈值后，插件会正常执行工具，并将工具结果与 `summary_prompt` 一起发送给模型，因此工具结果会包含在用于总结的上下文中，并体现在 `summary_result` 中。
-- 用户输入触发时，判定不包含刚收到、尚未发送的新用户消息；该消息会被缓存，稍后在新会话中发送。
-- 如果工具结果返回后才使上下文达到阈值，此时不立即触发；等待下一次工具调用请求或下一次用户输入时再判定。
+- Context usage is defined as the current context token count divided by the model's context window.
+- If context usage is unavailable or cannot be determined, no handoff is triggered.
+- Handoff triggers when context usage reaches the threshold (`>= threshold`).
+- The threshold is checked at only two points: when a tool call is requested and when user input is received; it is not checked again after tool results return or after a user message is added to context.
+- For tool-call triggers, the check happens when the tool call is requested, before tool results exist, so tool results do not participate in deciding whether the threshold is reached. After the threshold is reached, the tool runs normally and its result is sent to the model together with `summary_prompt`, so the tool result is included in the summarized context and reflected in `summary_result`.
+- For user-input triggers, the check excludes the newly received, not-yet-sent user message; that message is cached and sent later in the new session.
+- If the context only reaches the threshold after a tool result returns, handoff is not triggered immediately; it waits for the next tool-call request or next user input.
 
-### 4.2 工具调用触发
+### 4.2 Tool-Call Trigger
 
-模型在长程任务中会不断思考并调用工具，上下文随之增长。当上下文达到阈值时，在下一次发送工具调用结果的过程中触发 handoff。
+Models call tools repeatedly on long-running tasks, and context grows with each step. When context reaches the threshold, handoff is triggered while sending the next tool-call result.
 
-流程：
+Flow:
 
-1. 收到工具调用请求。
-2. 判断上下文是否达到阈值。
-3. 达到阈值时：
-   1. 正常执行工具调用，获取工具结果。
-   2. 将工具结果和 `summary_prompt` 一起发给模型。
-   3. 获取 `summary_result`，并将其作为新会话的第一条用户消息直接发送。
-4. 未达到阈值时，正常执行工具调用并返回结果。
+1. A tool call is requested.
+2. Check whether context has reached the threshold.
+3. When the threshold is reached:
+   1. Run the tool call normally and obtain the tool result.
+   2. Send the tool result and `summary_prompt` to the model together.
+   3. Obtain `summary_result` and send it directly as the new session's first user message.
+4. When the threshold is not reached, run the tool normally and return the result.
 
-消息顺序要求：
+Message order requirements:
 
-- 无论模型是否批量调用工具，`summary_prompt` 永远作为最后一条用户消息发送，即追加在所有工具结果的末尾。
-- 在当前 assistant turn 的工具调用及结果完成后、下一次模型请求之前发送。
+- Regardless of whether the model calls tools in a batch, `summary_prompt` is always sent as the last user message, appended after all tool results.
+- It is sent after the current assistant turn's tool calls and results finish and before the next model request.
 
-旧会话触发时的消息顺序示例：
+Example old-session message order when triggered:
 
 ```text
 {tool_result}
@@ -68,44 +68,44 @@ Pi 源码位置：`~/project/github/pi`。
 {summary_prompt}
 ```
 
-新会话中的消息顺序示例：
+Example new-session message order:
 
 ```text
 {system}
 {summary_result}
 ```
 
-### 4.3 用户输入触发
+### 4.3 User-Input Trigger
 
-当模型正常输出且不再调用工具时，如果此时上下文已达到阈值，不立即触发 handoff，而是等待用户下一次输入。
+When the model responds normally without calling tools and context has already reached the threshold, handoff is not triggered immediately; it waits for the user's next input.
 
-流程：
+Flow:
 
-1. 用户输入消息。
-2. 判断上下文是否达到阈值。
-3. 达到阈值时：
-   1. 缓存该用户消息。
-   2. 将 `summary_prompt` 作为用户消息发送，获取 `summary_result`。
-   3. 开启新会话。
-   4. 在新会话中，将 `summary_result` 和缓存的用户消息按顺序一起发送。
-   5. 清理用户消息缓存。
-4. 未达到阈值时，正常对话。
+1. User input arrives.
+2. Check whether context has reached the threshold.
+3. When the threshold is reached:
+   1. Cache the user message.
+   2. Send `summary_prompt` as a user message and obtain `summary_result`.
+   3. Start a new session.
+   4. In the new session, send `summary_result` followed by the cached user messages in order.
+   5. Clear the user message cache.
+4. When the threshold is not reached, continue the normal conversation.
 
-用户消息缓存规则：
+User message caching rules:
 
-- 触发本次 handoff 的用户消息，以及总结期间用户继续发送的消息，全部按提交顺序缓存。
-- 如果共缓存 N 条消息，新会话中按顺序发送 `summary_result` 和这 N 条用户消息，并在同一次初始模型请求中一起发送。
-- 如果总结期间用户连续发送多条消息，必须保持原有先后顺序。
-- 缓存范围为触发本次 handoff 的用户消息，以及总结期间到达的所有用户输入；排除插件或其他扩展注入的消息。
-- 缓存保留完整消息内容，包括文本、图片等附件。输入来源不限于 TUI，RPC 等模式下的用户输入也按相同规则缓存。
+- The user message that triggers the handoff and any messages sent during summarization are all cached in submission order.
+- If N messages are cached, the new session sends `summary_result` followed by those N messages in order in the same initial model request.
+- If the user sends multiple messages during summarization, their original order must be preserved.
+- Caching covers the triggering user message and all user input arriving during summarization; messages injected by the extension or other extensions are excluded.
+- Caching preserves complete message content, including text and image attachments. Input source is not limited to TUI; user input in RPC and other modes is cached by the same rules.
 
-旧会话触发时的消息顺序示例：
+Example old-session message order when triggered:
 
 ```text
 {summary_prompt}
 ```
 
-新会话中的消息顺序示例：
+Example new-session message order:
 
 ```text
 {system}
@@ -114,49 +114,49 @@ Pi 源码位置：`~/project/github/pi`。
 {user_message}
 ```
 
-### 4.4 手动触发
+### 4.4 Manual Trigger
 
-插件在 TUI 中注册 `/handoff` 命令，用户可以通过该命令主动触发 handoff 机制。
+The extension registers `/handoff` in TUI so the user can trigger handoff manually.
 
-- 空闲时调用 `/handoff`：按第 3 节的 handoff 机制执行：发送 `summary_prompt`、等待 `summary_result`、创建新会话，再将 `summary_result` 作为第一条用户消息发送并触发模型响应；不接受命令参数。
-- 模型正在输出时调用 `/handoff`：不等待、不拒绝、不中止当前运行；`summary_prompt` 在当前 assistant turn 的工具调用及结果完成后、下一次模型请求之前发送，后续流程与工具调用触发一致。
+- `/handoff` when idle: follows the handoff mechanism in Section 3: sends `summary_prompt`, waits for `summary_result`, creates a new session, and sends `summary_result` as the first user message to trigger a model response; no command arguments are accepted.
+- `/handoff` while the model is streaming: does not wait, reject, or abort the current run; `summary_prompt` is sent after the current assistant turn's tool calls and results finish and before the next model request; subsequent behavior matches the tool-call trigger.
 
-### 4.5 总结请求执行规则
+### 4.5 Summary Request Rules
 
-- 定义总结工具 `handoff_summary`，参数 JSON 结构为 `{ "summary": string }`，其中 `summary` 为交接文档内容。
-- `handoff_summary` 为常驻激活工具：在会话中始终处于激活工具列表并被声明给模型；工具 `description` 正常描述用途，并通过 `promptGuidelines` 明确调用规则：模型不要主动调用，除非通过 `tool_choice` 机制明确指定。该工具由插件常驻维护，不计入用户工具选择及新会话工具继承列表。
-- 总结成功时，旧会话保留 `summary_prompt` 用户消息、assistant 调用 `handoff_summary` 的工具调用消息，以及对应的工具结果消息。
-- 总结失败时的消息清理规则见第 5 节。
-- 总结请求沿用当前会话的模型和当前思考级别，不额外设置输出长度上限，由 Pi 与模型自身的最大输出和上下文限制决定。
-- `summary_prompt` 要求模型只调用 `handoff_summary` 工具一次，并将完整交接文档放入 `summary` 参数；不调用其他工具、不写入文件；`summary` 中只包含文档本身，不带额外前后缀。
-- 总结请求通过请求参数强制模型调用 `handoff_summary`；仅支持 Pi 内置聊天 API，不处理无法识别的自定义 API。
-- `handoff_summary` 调用成功后以终止行为结束，不再发起额外的后续模型请求；`summary_result` 直接取工具参数中的 `summary` 字段内容，不裁剪、不修改。
-- 成功条件：总结请求正常完成，且模型调用了 `handoff_summary` 工具；工具参数由 Pi 按 schema 校验。若模型未调用该工具、运行报错、被中止或因输出长度截断，按失败处理。
+- Define the summary tool `handoff_summary` with JSON parameter shape `{ "summary": string }`, where `summary` is the handover document text.
+- `handoff_summary` stays permanently active: it is always in the active tool list and declared to the model throughout the session. Its `description` describes its purpose normally, and `promptGuidelines` states the calling rule: the model must not call it on its own unless explicitly selected through `tool_choice`. The extension maintains this tool permanently; it is excluded from user tool selection and from the new-session tool inheritance list.
+- On successful summarization, the old session keeps the `summary_prompt` user message, the assistant tool-call message for `handoff_summary`, and the corresponding tool-result message.
+- Message cleanup on failed summarization is described in Section 5.
+- Summary requests use the current session model and current thinking level, with no extra output length cap; limits are determined by Pi and the model's own maximum output and context constraints.
+- `summary_prompt` requires the model to call `handoff_summary` exactly once and put the complete handover document in the `summary` argument; it must not call other tools or write files; `summary` contains only the document itself, with no extra preamble or suffix.
+- Summary requests force `handoff_summary` through request parameters; only Pi's built-in chat APIs are supported, and unrecognized custom APIs are not handled.
+- A successful `handoff_summary` call ends with terminating behavior and does not trigger an extra follow-up model request; `summary_result` is taken directly from the tool argument's `summary` field without trimming or modification.
+- Success condition: the summary request completes normally and the model calls the `handoff_summary` tool; tool parameters are validated by Pi against the schema. If the model does not call the tool, the run errors, the run is aborted, or the response is truncated by output length, it is treated as failure.
 
-### 4.6 总结期间与流式期间的用户输入和命令
+### 4.6 User Input and Commands During Summarization and Streaming
 
-- 模型仍在流式输出、尚未进入总结时：不拦截、不缓存用户输入，按 Pi 原生输入处理机制处理；不会仅因流式期间的用户输入启动 handoff，仍在收到工具调用请求或满足用户输入触发条件时处理。
-- 已进入总结期间：用户消息按缓存规则按顺序缓存并拦截，不进入旧会话。
-- 总结期间再次输入 `/handoff`：忽略，不重复启动 handoff。
-- 总结期间的其他扩展命令和内置命令（如 `/new`、`/compact`、`/quit`）不由插件拦截，按 Pi 原生行为执行；若这些命令导致当前会话切换、被替换或退出，插件清理本次 handoff 状态并中止流程。
+- While the model is still streaming and summarization has not started: user input is neither intercepted nor cached, and follows Pi's native input handling; streaming user input alone never starts handoff, which still occurs on a tool-call request or when user-input trigger conditions are met.
+- Once summarization has started: user messages are cached in order and intercepted, and do not enter the old session.
+- Entering `/handoff` again during summarization is ignored; handoff is not restarted.
+- Other extension commands and built-in commands during summarization (such as `/new`, `/compact`, `/quit`) are not intercepted by the extension and run with Pi's native behavior; if they cause the current session to switch, be replaced, or exit, the extension clears the handoff state and stops the flow.
 
-## 5. 失败处理
+## 5. Failure Handling
 
-- 不额外实现重试机制，依赖 Pi 自带的重试机制。
-- 总结请求重试耗尽后失败、被中止、未正常完成，或未获得有效的 `handoff_summary` 工具调用结果时：
-  - 不创建新会话；
-  - 将旧会话当前分支回退到本次总结请求产生之前的位置；本次总结的 `summary_prompt` 以及 assistant 工具调用/响应（包括错误或部分响应）不再属于当前分支，不进入后续上下文，也不显示在当前聊天界面；
-  - 回退后记录一条扩展状态条目，使回退后的分支位置被持久化；之后立即退出或重新打开会话时仍停留在回退后的分支；
-  - 被放弃的总结分支仍保留在会话树中，不物理删除。
-  - 将缓存的用户消息回退到输入框：文本按原顺序用空行 `\n\n` 拼接，放在编辑器现有文本之前（两者之间也加空行），保留已有草稿；TUI 粘贴图片产生的路径文本原样保留；真正的图片附件写入临时图片文件，并在恢复文本对应位置插入临时文件路径。
-- 创建新会话被取消时按失败处理：不重试，留在旧会话；如有缓存的用户消息，回退到输入框。
-- 用户之后再次提交输入时，如果上下文仍达到阈值，会重新执行用户输入触发流程。
+- No additional retry mechanism is implemented; Pi's built-in retry mechanism is used.
+- When the summary request fails after retries are exhausted, is aborted, does not complete normally, or does not produce a valid `handoff_summary` tool result:
+  - No new session is created;
+  - The old session's current branch is rolled back to the position before this summary request; this summary's `summary_prompt` and assistant tool call/response (including errors or partial responses) no longer belong to the current branch, do not enter later context, and are not shown in the current chat UI;
+  - After rollback, an extension state entry is recorded to persist the rolled-back branch position; immediately exiting or reopening the session still lands on the rolled-back branch;
+  - The abandoned summary branch remains in the session tree and is not physically deleted.
+  - Cached user messages are restored to the editor: text is joined in original order with blank lines `\n\n`, placed before any existing editor text (also separated by a blank line), preserving existing drafts; path text from pasted images in TUI is preserved verbatim; actual image attachments are written to temporary image files and their temporary file paths are inserted at the corresponding positions in the restored text.
+- Cancellation of new-session creation is treated as failure: no retry, remain in the old session; cached user messages, if any, are restored to the editor.
+- If the user submits input again later and context is still at or above the threshold, the user-input trigger runs again.
 
-## 6. `summary_prompt` 配置
+## 6. `summary_prompt` Configuration
 
-### 6.1 系统预制提示词
+### 6.1 Built-in Prompt
 
-系统预制的 `summary_prompt` 如下：
+The built-in `summary_prompt` is:
 
 ```text
 Review the entire conversation and create a handover document by calling the `handoff_summary` tool exactly once. Pass the complete document as the `summary` argument. Do not call any other tools and do not write any files.
@@ -182,57 +182,57 @@ The document must be self-contained and concise enough to serve as the first mes
 - End with a clear instruction telling the next session to continue the unfinished task from where it left off without waiting for the user to ask, unless the user's next message gives a new instruction.
 ```
 
-### 6.2 自定义提示词
+### 6.2 Custom Prompts
 
-用户可在以下两个位置自定义 `summary_prompt`：
+Users can customize `summary_prompt` in two locations:
 
-- 全局：`~/.pi/agent/pi-handoff/handoff.md`
-- 项目：`.pi/pi-handoff/handoff.md`
+- Global: `~/.pi/agent/pi-handoff/handoff.md`
+- Project: `.pi/pi-handoff/handoff.md`
 
-优先级由高到低：
+Priority from highest to lowest:
 
-1. `.pi/pi-handoff/handoff.md`（仅在项目受信任时生效）
+1. `.pi/pi-handoff/handoff.md` (effective only when the project is trusted)
 2. `~/.pi/agent/pi-handoff/handoff.md`
-3. 系统预制提示词
+3. Built-in prompt
 
-若项目不受信任，则忽略项目级 `handoff.md`，回退到全局文件或系统预制提示词。
+If the project is not trusted, the project-level `handoff.md` is ignored and loading falls back to the global file or the built-in prompt.
 
-## 7. 配置文件与 TUI 设置
+## 7. Config File and TUI Settings
 
-### 7.1 配置文件
+### 7.1 Config File
 
-配置文件路径为 `~/.pi/agent/pi-handoff/handoff.json`。
+The config file path is `~/.pi/agent/pi-handoff/handoff.json`.
 
-默认配置：
+Default config:
 
 ```json
 {"auto":true,"threshold":0.9}
 ```
 
-- `threshold` 取值范围为 `0.7`–`0.95`。
-- 配置值超出范围时，夹紧到边界值。
+- `threshold` range is `0.7`–`0.95`.
+- Out-of-range values are clamped to the nearest boundary.
 
-### 7.2 TUI 设置
+### 7.2 TUI Settings
 
-插件注册独立的 `/handoff-settings` 命令，在 TUI 交互中设置 `Auto-Handoff`。该命令打开一个独立设置界面，效果类似输入 `/settings`；所有设置项仅在该界面中展示和操作，不对 TUI 聊天界面做任何改动。Pi 内置的 `/settings` 不提供扩展设置入口，因此不改动 Pi 本体。
+The extension registers a separate `/handoff-settings` command to configure `Auto-Handoff` interactively in TUI. It opens a standalone settings screen similar to `/settings`; all settings are displayed and changed only there, with no changes to the TUI chat area. Pi's built-in `/settings` has no extension settings entry point, so Pi itself is not modified.
 
-可设置项与按键：
+Settings and keys:
 
-- 通过 `<Up>` / `<Down>` 在 `auto` 和 `threshold` 两行之间切换当前选中项，箭头 `→` 指向选中行，不直接修改数值。
-- `auto`：选中 `auto` 后，通过 `<Left>` / `<Right>` 切换 `true` / `false`。
-- `threshold`：
-  - 界面显示为百分比（如 `90%`），内部配置值仍保存为小数（如 `0.9`）；
-  - 取值范围为 `0.7`–`0.95`；
-  - 选中 `threshold` 后，通过 `<Left>` / `<Right>` 调整，每次变化 1%（内部步进 `0.01`）；
-  - 到达边界时不再变化。
-- 按 `<Esc>` 关闭设置界面。
+- `<Up>` / `<Down>` move the current selection between the `auto` and `threshold` rows; the arrow `→` marks the selected row and values are not changed directly.
+- `auto`: when `auto` is selected, `<Left>` / `<Right>` toggle `true` / `false`.
+- `threshold`:
+  - Displayed as a percentage (e.g. `90%`), while the stored config value remains a decimal (e.g. `0.9`);
+  - Range is `0.7`–`0.95`;
+  - When `threshold` is selected, `<Left>` / `<Right>` adjust it by 1% per step (internal step `0.01`);
+  - No further change at the boundaries.
+- Press `<Esc>` to close the settings screen.
 
-每次修改设置项时：先将配置写回 `~/.pi/agent/pi-handoff/handoff.json`（文件不存在时自动创建），写入成功后再更新内存中的配置。
+For every settings change: first write the config back to `~/.pi/agent/pi-handoff/handoff.json` (creating the file if needed), then update the in-memory config only after the write succeeds.
 
-### 7.3 配置与提示词的读取及生效
+### 7.3 Reading Config and Prompt, and When Changes Take Effect
 
-- 插件在启动和会话初始化时加载配置与提示词，运行中不因每次触发重新读取文件。
-- 外部修改 `handoff.json` 或 `handoff.md` 后，通过 Pi 的 `/reload` 生效。
-- 通过 `/handoff-settings` 修改设置时，每次修改先将配置写回 `handoff.json`，写入成功后再更新内存中的配置，无需 `/reload`。
-- `handoff.json` 不存在或无法读取时使用默认值；JSON 解析失败、字段缺失或字段类型错误时，按字段回退默认值或忽略非法值；`threshold` 超出范围时夹紧到 `0.7`–`0.95`。异常时若当前界面支持 UI，则给出警告；非 TUI 模式下不额外提示。
-- `handoff.md` 不存在、读取失败或内容去除空白后为空时，视为该优先级未提供提示词，回退到下一优先级（项目 → 全局 → 系统预制）。
+- The extension loads config and prompt at startup and session initialization; it does not re-read files on every trigger.
+- After external edits to `handoff.json` or `handoff.md`, use Pi's `/reload` to apply them.
+- Changes made through `/handoff-settings` write the config back to `handoff.json` first and update in-memory config after a successful write; no `/reload` is needed.
+- If `handoff.json` is missing or unreadable, defaults are used; on JSON parse failure, missing fields, or wrong field types, fall back per field to defaults or ignore invalid values; out-of-range `threshold` is clamped to `0.7`–`0.95`. Warnings are shown if the current mode has UI; non-TUI modes show no extra prompts.
+- If `handoff.md` is missing, unreadable, or empty after trimming whitespace, that priority is treated as not providing a prompt and loading falls back to the next priority (project → global → built-in).

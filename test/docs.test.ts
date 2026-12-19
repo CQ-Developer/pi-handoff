@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -31,7 +31,8 @@ describe("T09 documentation consistency", () => {
 
   it("design document matches implemented modules and has no unresolved discussion placeholders", () => {
     const design = read(".doc/design.md");
-    expect(design).not.toContain("待讨论");
+    expect(design).not.toContain("Open Discussion");
+    expect(design).not.toContain("TBD");
     for (const symbol of [
       "HandoffController",
       "loadHandoffSettings",
@@ -64,6 +65,28 @@ describe("T09 documentation consistency", () => {
     expect(read(".github/workflows/release.yml")).toContain("npm publish --access public --provenance");
     expect(read(".github/workflows/release.yml")).toContain("@chen_hu_hu/pi-handoff");
     expect(read(".github/workflows/ci.yml")).toContain("branches:\n      - main");
+  });
+
+  it("all project documentation and source files are English-only", () => {
+    const files: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir)) {
+        if ([".git", "node_modules", "coverage", "dist", ".playwright-cli"].includes(entry)) continue;
+        const fullPath = join(dir, entry);
+        const stat = statSync(fullPath);
+        if (stat.isDirectory()) {
+          walk(fullPath);
+        } else if (/\.(md|ts|js|mjs|json|yml|yaml)$/.test(entry) && entry !== "package-lock.json") {
+          files.push(fullPath);
+        }
+      }
+    };
+    walk(ROOT);
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const content = readFileSync(file, "utf8");
+      expect(/[\u3400-\u9fff]/.test(content), relative(ROOT, file)).toBe(false);
+    }
   });
 
   it("feature document paths and defaults match implementation", () => {
