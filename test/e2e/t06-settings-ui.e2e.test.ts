@@ -34,6 +34,10 @@ function readConfig(environment: E2EEnvironment): { auto: boolean; threshold: nu
   return JSON.parse(readFileSync(configPath(environment), "utf8"));
 }
 
+function hasThresholdValue(pane: string, value: string): boolean {
+  return pane.split("\n").some((line) => /threshold\s+\d+%/.test(line) && line.includes(value));
+}
+
 describe("T06 settings UI e2e: real Pi TUI and silent non-TUI behavior", () => {
   it("opens /handoff-settings in the real TUI, moves selection with Up/Down, edits with Left/Right, and persists", async () => {
     expect(hasTmux()).toBe(true);
@@ -107,17 +111,17 @@ describe("T06 settings UI e2e: real Pi TUI and silent non-TUI behavior", () => {
     // Down moves the selection arrow to threshold; Right adjusts the selected threshold.
     tmuxSendKeys(tmuxSocket, name, "Down");
     tmuxSendKeys(tmuxSocket, name, "Right");
-    await waitForPane(tmuxSocket, name, (text) => text.includes("91%"), "threshold 91%");
+    await waitForPane(tmuxSocket, name, (text) => hasThresholdValue(text, "91%"), "threshold 91%");
     expect(readConfig(env)).toEqual({ auto: false, threshold: 0.91 });
 
     tmuxSendKeys(tmuxSocket, name, "Right", "Right", "Right", "Right");
-    await waitForPane(tmuxSocket, name, (text) => text.includes("95%"), "threshold clamped to 95%");
+    await waitForPane(tmuxSocket, name, (text) => hasThresholdValue(text, "95%"), "threshold clamped to 95%");
     expect(readConfig(env)).toEqual({ auto: false, threshold: 0.95 });
 
     tmuxSendKeys(tmuxSocket, name, "Right");
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 400));
     pane = tmuxCapturePane(tmuxSocket, name);
-    expect(pane).toContain("95%");
+    expect(hasThresholdValue(pane, "95%")).toBe(true);
     expect(readConfig(env)).toEqual({ auto: false, threshold: 0.95 });
 
     // Up returns selection to auto; Right toggles auto back to true.
