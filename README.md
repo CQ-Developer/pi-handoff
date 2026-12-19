@@ -25,10 +25,10 @@
 pi install ./pi-handoff
 
 # Git 仓库（可固定分支、标签或提交）
-pi install git:github.com/<owner>/pi-handoff@v0.1.0
+pi install git:github.com/CQ-Developer/pi-handoff@v0.1.0
 
 # npm 包
-pi install npm:pi-handoff@0.1.0
+pi install npm:@chen_hu_hu/pi-handoff@0.1.0
 ```
 
 临时试用不必安装：

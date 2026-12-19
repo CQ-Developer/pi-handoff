@@ -13,7 +13,7 @@ describe("T09 documentation consistency", () => {
     const readme = read("README.md");
     expect(readme).toContain("pi install");
     expect(readme).toContain("git:");
-    expect(readme).toContain("npm:");
+    expect(readme).toContain("npm:@chen_hu_hu/pi-handoff");
     expect(readme).toContain("./pi-handoff");
     expect(readme).toContain("compaction.enabled: false");
     expect(readme).toContain("/handoff");
@@ -52,6 +52,18 @@ describe("T09 documentation consistency", () => {
     }
     expect(design).toContain("settings-ui.test.ts");
     expect(design).toContain("index.test.ts");
+  });
+
+  it("release metadata and workflows are present", () => {
+    const pkg = JSON.parse(read("package.json"));
+    expect(pkg.name).toBe("@chen_hu_hu/pi-handoff");
+    expect(pkg.publishConfig?.access).toBe("public");
+    expect(pkg.files).toContain("src");
+    expect(read("LICENSE")).toContain("MIT License");
+    expect(read("CHANGELOG.md")).toContain("## [0.1.0]");
+    expect(read(".github/workflows/release.yml")).toContain("npm publish --access public --provenance");
+    expect(read(".github/workflows/release.yml")).toContain("@chen_hu_hu/pi-handoff");
+    expect(read(".github/workflows/ci.yml")).toContain("branches:\n      - main");
   });
 
   it("feature document paths and defaults match implementation", () => {

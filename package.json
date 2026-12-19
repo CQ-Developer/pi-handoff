@@ -1,20 +1,41 @@
 {
-  "name": "pi-handoff",
+  "name": "@chen_hu_hu/pi-handoff",
   "version": "0.1.0",
   "description": "Automatic handoff extension for Pi: summarize the session and continue in a new session when context usage reaches a threshold.",
-  "type": "module",
   "license": "MIT",
+  "author": "CQ-Developer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CQ-Developer/pi-handoff.git"
+  },
+  "homepage": "https://github.com/CQ-Developer/pi-handoff#readme",
+  "bugs": {
+    "url": "https://github.com/CQ-Developer/pi-handoff/issues"
+  },
   "keywords": [
     "pi-package",
     "pi-extension",
     "pi-handoff",
     "handoff"
   ],
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "pi": {
     "extensions": [
       "./src/index.ts"
     ]
   },
+  "files": [
+    "src",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
   "peerDependencies": {
     "@earendil-works/pi-agent-core": "*",
     "@earendil-works/pi-ai": "*",

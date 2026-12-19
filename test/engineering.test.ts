@@ -11,7 +11,7 @@ function readJson(path: string): any {
 describe("TC-ENG-01 engineering skeleton manifest", () => {
   it("declares Pi package metadata, peer/dev dependencies, and scripts", () => {
     const pkg = readJson("package.json");
-    expect(pkg.name).toBe("pi-handoff");
+    expect(pkg.name).toBe("@chen_hu_hu/pi-handoff");
     expect(pkg.type).toBe("module");
     expect(pkg.pi?.extensions).toEqual(["./src/index.ts"]);
     expect(pkg.keywords).toContain("pi-package");
