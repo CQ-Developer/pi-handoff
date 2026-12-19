@@ -206,7 +206,8 @@ pi-handoff/
 ├── .doc/
 │   ├── feature.md
 │   ├── design.md
-│   └── tasks.md
+│   └── archive/
+│       └── archive-20261219.md
 ├── package.json
 ├── tsconfig.json
 ├── vitest.config.ts
