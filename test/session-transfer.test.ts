@@ -163,6 +163,7 @@ describe("restoreTransferState (TC-XFR-03 ~ TC-XFR-05)", () => {
 
 function createNewSessionCtx(result = { cancelled: false }) {
   const customEntries: Array<{ type: string; data: unknown }> = [];
+  const sessionInfoNames: string[] = [];
   const messages: Array<{ role: string; content: unknown }> = [];
   const order: string[] = [];
   const sendMessage = vi.fn(async (message: any) => {
@@ -177,6 +178,10 @@ function createNewSessionCtx(result = { cancelled: false }) {
         customEntries.push({ type: customType, data });
         return "entry-id";
       }),
+      appendSessionInfo: vi.fn((name: string) => {
+        sessionInfoNames.push(name);
+        return "info-id";
+      }),
       appendMessage: vi.fn((message: any) => {
         messages.push(message);
         return "message-id";
@@ -190,6 +195,7 @@ function createNewSessionCtx(result = { cancelled: false }) {
     ctx: { newSession } as any,
     newSession,
     customEntries,
+    sessionInfoNames,
     messages,
     sendMessage,
     sendUserMessage,
@@ -274,6 +280,44 @@ describe("completeTransferToNewSession (TC-ORD-01, TC-ORD-02, TC-ORD-04, TC-XFR-
     expect(fake.sendMessage.mock.calls[0][0].content).not.toBe(first);
     expect((fake.sendMessage.mock.calls[0][0].content as any)[1]).not.toBe(imageA);
     expect(fake.sendUserMessage).toHaveBeenCalledWith("SUMMARY");
+  });
+
+  it("TC-NAME-01: appends session_info in setup when parent session is named", async () => {
+    const fake = createNewSessionCtx();
+    await completeTransferToNewSession(fake.ctx, {
+      parentSession: "/tmp/old.jsonl",
+      parentSessionName: "Parent Session Name",
+      summaryResult: "SUMMARY",
+      cachedMessages: [],
+      transferState: state,
+    });
+    expect(fake.sessionInfoNames).toEqual(["Parent Session Name"]);
+    expect(fake.customEntries).toEqual([{ type: TRANSFER_ENTRY_TYPE, data: state }]);
+  });
+
+  it("TC-NAME-02/06: skips session_info for missing or blank parent names", async () => {
+    for (const parentSessionName of [undefined, "", "   "]) {
+      const fake = createNewSessionCtx();
+      await completeTransferToNewSession(fake.ctx, {
+        parentSession: "/tmp/old.jsonl",
+        ...(parentSessionName !== undefined ? { parentSessionName } : {}),
+        summaryResult: "SUMMARY",
+        cachedMessages: [],
+        transferState: state,
+      });
+      expect(fake.sessionInfoNames).toEqual([]);
+    }
+  });
+
+  it("TC-NAME-06: passes non-blank names with surrounding whitespace/newlines to appendSessionInfo", async () => {
+    const fake = createNewSessionCtx();
+    await completeTransferToNewSession(fake.ctx, {
+      parentSessionName: "  Parent\nName  ",
+      summaryResult: "SUMMARY",
+      cachedMessages: [],
+      transferState: state,
+    });
+    expect(fake.sessionInfoNames).toEqual(["  Parent\nName  "]);
   });
 
   it("TC-XFR-09: returns cancelled result from newSession", async () => {

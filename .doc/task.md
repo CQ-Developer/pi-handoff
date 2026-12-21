@@ -80,7 +80,7 @@
 
 ### T02 将父会话名称继承到新的 handoff 会话
 
-- 状态：`⬜ 未开始`
+- 状态：`✅ 已完成`
 - 依赖：T01（同属新会话 transfer 流程）
 - 参考：`.doc/bugfix.md` §4
 - 工作项：
@@ -93,8 +93,8 @@
   - 更新单元测试 fake 对 `pi.getSessionName()` 和 `SessionManager.appendSessionInfo()` 的支持，并增加父会话已命名场景的 e2e 覆盖。
 - 交付物：更新后的 `src/handoff-controller.ts`、`src/session-transfer.ts`、单元测试和 e2e 覆盖。
 - 测试用例：见 `TC-NAME-01` ~ `TC-NAME-06`。
-- 测试结果：`⬜ 待填写`
-- 验收结果：`⬜ 待填写`
+- 测试结果：`✅ 通过：单元测试 8 个文件 93 项通过（含 TC-NAME-01/02/03/06）；e2e test/e2e/f02-session-name.e2e.test.ts 与 t05-session-transfer 共 2 个文件 4 项通过（覆盖已命名继承、多代 handoff、子会话重命名覆盖、未命名回退与清理）；日志见 .verify/records/T02/unit.log、e2e.log`
+- 验收结果：`✅ 通过：切换前通过 pi.getSessionName() 捕获名称；setup 在名称非空时 appendSessionInfo；未命名/空白不写 session_info；名称不再存入 transfer 条目；多代继承和最新手动重命名生效均验证通过`
 
 ### T03 为 `handoff_summary` 增加 `write` 风格渲染
 
@@ -183,12 +183,12 @@
 
 | ID | 场景与步骤 | 预期结果 | 测试方式 | 结果 |
 |---|---|---|---|---|
-| TC-NAME-01 | 单元：父会话有手动名称时执行新会话 transfer | `setup` 以父会话名称调用一次 `sessionManager.appendSessionInfo(name)`；transfer 自定义条目不需要携带该名称 | `test/session-transfer.test.ts` / `test/handoff-controller.test.ts` | `⬜ 未运行` |
-| TC-NAME-02 | 单元：父会话没有名称 | 不调用 `appendSessionInfo`；子会话没有 `session_info` 条目，回退显示 `firstMessage` | 单元测试 | `⬜ 未运行` |
-| TC-NAME-03 | 单元：controller 在 `newSession` 前捕获父会话名称 | `HandoffController` 在切换前读取 `pi.getSessionName()`（或对应的 session manager getter），并通过 `NewSessionTransferInput` 传递 | `test/handoff-controller.test.ts` | `⬜ 未运行` |
-| TC-NAME-04 | 真实 e2e：父会话已命名时 handoff | 新会话 JSONL 包含父会话名称的 `session_info` 条目；header 的 `parentSession` 仍指向旧会话；子会话显示继承名称，而不是 summary 第一行 | 真实 `pi` RPC/JSON e2e | `⬜ 未运行` |
-| TC-NAME-05 | 多次 handoff 与手动重命名覆盖 | 多次 handoff 持续继承名称；手动重命名子会话会添加更新的 `session_info`，在 Resume Session 中生效并被下一次 handoff 继承 | 单元 + e2e/TUI 检查 | `⬜ 未运行` |
-| TC-NAME-06 | 名称清理与空白处理 | 含换行/首尾空白的名称经 `appendSessionInfo` 清理；空白/未定义名称不会产生空 `session_info` 条目 | 单元测试 | `⬜ 未运行` |
+| TC-NAME-01 | 单元：父会话有手动名称时执行新会话 transfer | `setup` 以父会话名称调用一次 `sessionManager.appendSessionInfo(name)`；transfer 自定义条目不需要携带该名称 | `test/session-transfer.test.ts` / `test/handoff-controller.test.ts` | `✅ 通过` |
+| TC-NAME-02 | 单元：父会话没有名称 | 不调用 `appendSessionInfo`；子会话没有 `session_info` 条目，回退显示 `firstMessage` | 单元测试 | `✅ 通过` |
+| TC-NAME-03 | 单元：controller 在 `newSession` 前捕获父会话名称 | `HandoffController` 在切换前读取 `pi.getSessionName()`（或对应的 session manager getter），并通过 `NewSessionTransferInput` 传递 | `test/handoff-controller.test.ts` | `✅ 通过` |
+| TC-NAME-04 | 真实 e2e：父会话已命名时 handoff | 新会话 JSONL 包含父会话名称的 `session_info` 条目；header 的 `parentSession` 仍指向旧会话；子会话显示继承名称，而不是 summary 第一行 | 真实 `pi` RPC/JSON e2e | `✅ 通过` |
+| TC-NAME-05 | 多次 handoff 与手动重命名覆盖 | 多次 handoff 持续继承名称；手动重命名子会话会添加更新的 `session_info`，在 Resume Session 中生效并被下一次 handoff 继承 | 单元 + e2e/TUI 检查 | `✅ 通过` |
+| TC-NAME-06 | 名称清理与空白处理 | 含换行/首尾空白的名称经 `appendSessionInfo` 清理；空白/未定义名称不会产生空 `session_info` 条目 | 单元测试 | `✅ 通过` |
 
 ### 3.3 `handoff_summary` 的 `write` 风格渲染（TC-RENDER）
 
@@ -233,7 +233,7 @@
 | AC-02 | `N = 0` 新会话回归 | 用例 TC-ORD-01、TC-ORD-05 | 顺序保持 `system -> summary_result`，无额外用户消息或缓存 custom_message | `✅ 通过（TC-ORD-01、TC-ORD-05；f01/manual idle e2e）` |
 | AC-03 | 缓存内容与同一次首次请求 | 用例 TC-ORD-02 ~ TC-ORD-04、TC-ORD-08 | 文本/图片顺序保留，全部消息位于同一次首次请求，无重复/丢失/误缓存扩展消息 | `✅ 通过（TC-ORD-02 ~ TC-ORD-04、TC-ORD-08；N=2 文本+图片首次请求一次通过）` |
 | AC-04 | 失败回滚/编辑器恢复回归 | 用例 TC-ORD-07 | 现有回滚、marker 持久化和编辑器恢复保持不变 | `✅ 通过（TC-ORD-07；t07 失败回滚 e2e）` |
-| AC-05 | 父会话名称继承 | 用例 TC-NAME-01 ~ TC-NAME-06 | 已命名父会话创建子 `session_info`；未命名不创建；名称清理与手动重命名覆盖正确 | `⬜ 待验证` |
+| AC-05 | 父会话名称继承 | 用例 TC-NAME-01 ~ TC-NAME-06 | 已命名父会话创建子 `session_info`；未命名不创建；名称清理与手动重命名覆盖正确 | `✅ 通过（TC-NAME-01 ~ TC-NAME-06；f02 e2e 多代与重命名覆盖）` |
 | AC-06 | `handoff_summary` 渲染匹配 `write` | 用例 TC-RENDER-01 ~ TC-RENDER-09 | 折叠显示 10 行预览 + footer、展开显示全部、Markdown 规范化高亮、无转义 `\n`、成功结果隐藏、错误结果显示、不完整参数安全 | `✅ 通过（TC-RENDER-01 ~ TC-RENDER-09；真实 TUI 折叠/展开通过）` |
 | AC-07 | 现有行为无回归 | 全部单元和 e2e 测试套件 | provider mappings、阈值、触发、回滚、设置 UI、配置/prompt 加载和状态继承仍通过 | `⬜ 待验证` |
 | AC-08 | 文档同步 | 用例 TC-DOC-01 ~ TC-DOC-03 | 文档与实现一致，无过时占位符，语言与格式检查通过 | `⬜ 待验证` |

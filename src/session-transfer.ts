@@ -45,6 +45,7 @@ export interface CachedUserMessage {
 
 export interface NewSessionTransferInput {
   parentSession?: string;
+  parentSessionName?: string;
   summaryResult: string;
   cachedMessages: CachedUserMessage[];
   transferState: TransferState;
@@ -197,6 +198,9 @@ export async function completeTransferToNewSession(
     ...(input.parentSession !== undefined ? { parentSession: input.parentSession } : {}),
     setup: async (sessionManager) => {
       sessionManager.appendCustomEntry(TRANSFER_ENTRY_TYPE, transferState);
+      if (input.parentSessionName !== undefined && input.parentSessionName.trim().length > 0) {
+        sessionManager.appendSessionInfo(input.parentSessionName);
+      }
     },
     withSession: async (replacedCtx) => {
       for (const message of plan.nextTurnMessages) {

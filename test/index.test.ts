@@ -58,6 +58,7 @@ function createFakePi() {
     setModel: vi.fn(async () => true),
     setThinkingLevel: vi.fn(),
     appendEntry: vi.fn(),
+    getSessionName: vi.fn(() => undefined),
   };
   return { pi, events, tools, commands };
 }
@@ -107,6 +108,7 @@ function createRuntimeContext(options: { newSessionRecords?: any[]; draft?: stri
       const record = {
         options: newSessionOptions,
         customEntries: [] as any[],
+        sessionInfoNames: [] as string[],
         messages: [] as any[],
         sentCustomMessages: [] as any[],
         sentUserMessages: [] as any[],
@@ -115,6 +117,7 @@ function createRuntimeContext(options: { newSessionRecords?: any[]; draft?: stri
         appendCustomEntry: vi.fn((customType: string, data: unknown) =>
           record.customEntries.push({ customType, data }),
         ),
+        appendSessionInfo: vi.fn((name: string) => record.sessionInfoNames.push(name)),
         appendMessage: vi.fn((message: any) => record.messages.push(message)),
       };
       await newSessionOptions.setup?.(sessionManager);

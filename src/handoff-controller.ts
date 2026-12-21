@@ -269,8 +269,10 @@ export class HandoffController {
 
     try {
       const transferState = captureTransferState(this.pi, ctx);
+      const parentSessionName = this.pi.getSessionName();
       const result = await completeTransferToNewSession(ctx, {
         parentSession: ctx.sessionManager.getSessionFile(),
+        ...(parentSessionName !== undefined ? { parentSessionName } : {}),
         summaryResult,
         cachedMessages: this.cachedUserMessages.map((message) => ({ ...message })),
         transferState,

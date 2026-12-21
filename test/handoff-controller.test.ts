@@ -53,6 +53,7 @@ function createPi(overrides: Record<string, unknown> = {}) {
     setModel: vi.fn(async () => true),
     setThinkingLevel: vi.fn(),
     appendEntry: vi.fn(),
+    getSessionName: vi.fn(() => undefined),
     ...overrides,
   } as any;
 }
@@ -116,6 +117,7 @@ function createContext(
       const record = {
         options: newSessionOptions,
         customEntries: [] as Array<{ customType: string; data: unknown }>,
+        sessionInfoNames: [] as string[],
         messages: [] as any[],
         sentCustomMessages: [] as any[],
         sentUserMessages: [] as any[],
@@ -125,6 +127,10 @@ function createContext(
           appendCustomEntry: vi.fn((customType: string, data: unknown) => {
             record.customEntries.push({ customType, data });
             return "custom-id";
+          }),
+          appendSessionInfo: vi.fn((name: string) => {
+            record.sessionInfoNames.push(name);
+            return "info-id";
           }),
           appendMessage: vi.fn((message: any) => {
             record.messages.push(message);
@@ -256,6 +262,21 @@ describe("session start and lifecycle (TC-CTL-01 ~ TC-CTL-03, TC-CTL-20)", () =>
     expect(pi.setModel).toHaveBeenCalledWith(restoredModel);
     expect(pi.setThinkingLevel).toHaveBeenCalledWith("high");
     expect(pi.setActiveTools).toHaveBeenCalledWith(["read", "write", "handoff_summary"]);
+  });
+
+  it("TC-NAME-03: captures parent session name before newSession and writes session_info", async () => {
+    const getSessionName = vi.fn(() => "Parent Session Name");
+    const { pi, controller, ctx, newSessionRecords } = await startDefault({}, { getSessionName });
+    await beginToolSummary(controller, ctx, pi);
+    controller.onSummaryCaptured("doc");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    await controller.onHandoffCommand("", ctx);
+
+    expect(getSessionName).toHaveBeenCalled();
+    expect(newSessionRecords).toHaveLength(1);
+    expect(newSessionRecords[0].sessionInfoNames).toEqual(["Parent Session Name"]);
+    expect(newSessionRecords[0].customEntries).toHaveLength(1);
+    expect(newSessionRecords[0].customEntries[0].customType).toBe("pi-handoff-transfer");
   });
 
   it("TC-CTL-20: shutdown clears in-progress state, cache, and pending internal action", async () => {
@@ -500,6 +521,7 @@ describe("message_end, provider payload, and settle handling (TC-CTL-10 ~ TC-CTL
     expect(record.options.parentSession).toBe("/tmp/old-session.jsonl");
     expect(record.customEntries).toHaveLength(1);
     expect(record.customEntries[0].customType).toBe("pi-handoff-transfer");
+    expect(record.sessionInfoNames).toEqual([]);
     expect(record.customEntries[0].data).toMatchObject({
       model: { provider: "mock", id: "mock-model" },
       thinkingLevel: "off",
