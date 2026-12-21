@@ -209,8 +209,6 @@ pi-handoff/
 ├── .doc/
 │   ├── feature.md
 │   ├── design.md
-│   ├── bugfix.md
-│   ├── task.md
 │   └── archive/
 │       ├── archive-20261219.md
 │       └── archive-20261222.md
