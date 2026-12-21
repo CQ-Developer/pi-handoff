@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-22
+
+### Added
+
+- `handoff_summary` now renders like the built-in `write` tool: a Markdown-highlighted preview of the first 10 lines with an expandable line-count footer, full content when expanded, hidden success text, red error text, and safe handling of partial or invalid arguments.
+- New handoff sessions inherit the parent session's `session_info` name when the parent was named; unnamed parents keep the default `firstMessage` display, and later manual renames override the inherited name.
+- Unsolicited `handoff_summary` calls outside an active summarization are rejected with an error result without terminating the current run or recording a summary.
+- Added regression and real-environment tests for message ordering, session name inheritance, summary rendering, and unsolicited summary rejection.
+
+### Changed
+
+- New-session injection now stages cached user messages with `sendMessage(..., { deliverAs: "nextTurn" })` as `pi-handoff-cached-user` custom messages before sending `summary_result`, so the initial system message is persisted first and all cached inputs enter the same first model request in order.
+- Updated design, requirements, and README documentation for the new session ordering, session name inheritance, summary rendering, and unsolicited tool-call guard.
+- Archived the 2026-12-22 bugfix delivery record under `.doc/archive/archive-20261222.md`.
+
+### Fixed
+
+- Fixed the new handoff session's initial `system` message being persisted after `summary_result` and cached user messages when cached inputs existed.
+- Fixed child sessions being able to hijack a normal turn by calling `handoff_summary` on their own.
+
 ## [1.0.0] - 2026-12-19
 
 ### Added
