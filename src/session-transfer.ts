@@ -12,6 +12,7 @@ import type {
 import { HANDOFF_SUMMARY_TOOL_NAME } from "./summary-tool.ts";
 
 export const TRANSFER_ENTRY_TYPE = "pi-handoff-transfer";
+export const CACHED_USER_MESSAGE_TYPE = "pi-handoff-cached-user";
 export const ROLLBACK_ENTRY_TYPE = "pi-handoff-rollback";
 
 const MCP_RESOURCE_TOOLS = new Set([
@@ -55,8 +56,8 @@ export interface RollbackSummaryInput {
 }
 
 export interface NewSessionMessagePlan {
-  setupUserMessages: CachedContent[];
-  kickoffMessage: CachedContent;
+  kickoffMessage: string;
+  nextTurnMessages: CachedUserMessage[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -86,13 +87,11 @@ export function buildNewSessionMessagePlan(
   summaryResult: string,
   cachedMessages: readonly CachedUserMessage[],
 ): NewSessionMessagePlan {
-  const cached = cachedMessages.map((message) => cloneCachedContent(message.content));
-  if (cached.length === 0) {
-    return { setupUserMessages: [], kickoffMessage: summaryResult };
-  }
   return {
-    setupUserMessages: [summaryResult, ...cached.slice(0, -1)],
-    kickoffMessage: cached[cached.length - 1]!,
+    kickoffMessage: summaryResult,
+    nextTurnMessages: cachedMessages.map((message) => ({
+      content: cloneCachedContent(message.content),
+    })),
   };
 }
 
@@ -198,16 +197,19 @@ export async function completeTransferToNewSession(
     ...(input.parentSession !== undefined ? { parentSession: input.parentSession } : {}),
     setup: async (sessionManager) => {
       sessionManager.appendCustomEntry(TRANSFER_ENTRY_TYPE, transferState);
-      for (const content of plan.setupUserMessages) {
-        sessionManager.appendMessage({
-          role: "user",
-          content: cloneCachedContent(content),
-          timestamp: Date.now(),
-        });
-      }
     },
     withSession: async (replacedCtx) => {
-      await replacedCtx.sendUserMessage(cloneCachedContent(plan.kickoffMessage));
+      for (const message of plan.nextTurnMessages) {
+        await replacedCtx.sendMessage(
+          {
+            customType: CACHED_USER_MESSAGE_TYPE,
+            content: cloneCachedContent(message.content),
+            display: true,
+          },
+          { deliverAs: "nextTurn" },
+        );
+      }
+      await replacedCtx.sendUserMessage(plan.kickoffMessage);
     },
   });
   return { cancelled: result.cancelled };

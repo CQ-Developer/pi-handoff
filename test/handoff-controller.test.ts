@@ -117,6 +117,7 @@ function createContext(
         options: newSessionOptions,
         customEntries: [] as Array<{ customType: string; data: unknown }>,
         messages: [] as any[],
+        sentCustomMessages: [] as any[],
         sentUserMessages: [] as any[],
       };
       if (options.invokeNewSessionCallbacks !== false) {
@@ -132,6 +133,9 @@ function createContext(
         };
         await newSessionOptions.setup?.(sessionManagerStub);
         await newSessionOptions.withSession?.({
+          sendMessage: vi.fn(async (message: any, sendOptions: any) => {
+            record.sentCustomMessages.push({ message, options: sendOptions });
+          }),
           sendUserMessage: vi.fn(async (content: any) => {
             record.sentUserMessages.push(content);
           }),
@@ -408,15 +412,31 @@ describe("threshold and automatic triggers (TC-CTL-04 ~ TC-CTL-09)", () => {
 
     expect(newSessionRecords).toHaveLength(1);
     const record = newSessionRecords[0];
-    expect(record.messages.map((message: any) => message.content)).toEqual([
-      "SUMMARY",
-      "first",
-      [
-        { type: "text", text: "second" },
-        { type: "image", data: "aW1hZ2U=", mimeType: "image/png" },
-      ],
+    expect(record.customEntries).toHaveLength(1);
+    expect(record.customEntries[0].customType).toBe("pi-handoff-transfer");
+    expect(record.messages).toEqual([]);
+    expect(record.sentCustomMessages).toEqual([
+      {
+        message: { customType: "pi-handoff-cached-user", content: "first", display: true },
+        options: { deliverAs: "nextTurn" },
+      },
+      {
+        message: {
+          customType: "pi-handoff-cached-user",
+          content: [
+            { type: "text", text: "second" },
+            { type: "image", data: "aW1hZ2U=", mimeType: "image/png" },
+          ],
+          display: true,
+        },
+        options: { deliverAs: "nextTurn" },
+      },
+      {
+        message: { customType: "pi-handoff-cached-user", content: "third", display: true },
+        options: { deliverAs: "nextTurn" },
+      },
     ]);
-    expect(record.sentUserMessages).toEqual(["third"]);
+    expect(record.sentUserMessages).toEqual(["SUMMARY"]);
   });
 });
 

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { CACHED_USER_MESSAGE_TYPE } from "../../src/session-transfer.ts";
 import {
   createE2EEnvironment,
   findSessionFiles,
@@ -55,10 +56,24 @@ function createTransferEnv() {
   });
 }
 
-function userContents(entries: any[]): any[] {
-  return entries
-    .filter((entry) => entry.type === "message" && entry.message.role === "user")
-    .map((entry) => entry.message.content);
+function contentText(content: any): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((block: any) => block.type === "text")
+    .map((block: any) => block.text)
+    .join("\n");
+}
+
+function transcriptInputTexts(entries: any[]): string[] {
+  return entries.flatMap((entry) => {
+    if (entry.type === "message" && entry.message.role === "user")
+      return [contentText(entry.message.content)];
+    if (entry.type === "custom_message" && entry.customType === CACHED_USER_MESSAGE_TYPE) {
+      return [contentText(entry.content)];
+    }
+    return [];
+  });
 }
 
 function requestToolNames(body: any): string[] {
@@ -103,18 +118,48 @@ describe("T05 session-transfer e2e: real Pi session replacement and rollback", (
     expect(transferEntry?.data.activeTools).not.toContain("bash");
     expect(transferEntry?.data.activeTools).not.toContain("handoff_summary");
 
-    const contents = userContents(newEntry!.entries);
-    expect(contents[0]).toBe("SUMMARY RESULT");
-    expect(contents[1]).toBe("first cached");
-    expect(Array.isArray(contents[2])).toBe(true);
-    expect(contents[2][0].type).toBe("text");
-    expect(contents[2][0].text).toContain("second cached");
-    expect(contents[2][1]).toMatchObject({ type: "image", mimeType: "image/png" });
-    expect(Buffer.from(contents[2][1].data, "base64").length).toBeGreaterThan(0);
+    const systemIndex = newEntry!.entries.findIndex(
+      (entry) => entry.type === "message" && entry.message.role === "system",
+    );
+    const firstInputIndex = newEntry!.entries.findIndex(
+      (entry) =>
+        (entry.type === "message" && entry.message.role === "user") ||
+        (entry.type === "custom_message" && entry.customType === CACHED_USER_MESSAGE_TYPE),
+    );
+    expect(systemIndex).toBeGreaterThanOrEqual(0);
+    expect(systemIndex).toBeLessThan(firstInputIndex);
+
+    const messageUsers = newEntry!.entries
+      .filter((entry) => entry.type === "message" && entry.message.role === "user")
+      .map((entry) => contentText(entry.message.content));
+    expect(messageUsers).toEqual(["SUMMARY RESULT"]);
+    expect(transcriptInputTexts(newEntry!.entries)).toEqual([
+      "SUMMARY RESULT",
+      "first cached",
+      "second cached",
+    ]);
+
+    const cachedEntries = newEntry!.entries.filter(
+      (entry) => entry.type === "custom_message" && entry.customType === CACHED_USER_MESSAGE_TYPE,
+    );
+    expect(cachedEntries).toHaveLength(2);
+    expect(cachedEntries[0].content).toBe("first cached");
+    expect(Array.isArray(cachedEntries[1].content)).toBe(true);
+    expect(cachedEntries[1].content[0].type).toBe("text");
+    expect(cachedEntries[1].content[0].text).toContain("second cached");
+    expect(cachedEntries[1].content[1]).toMatchObject({ type: "image", mimeType: "image/png" });
+    expect(Buffer.from(cachedEntries[1].content[1].data, "base64").length).toBeGreaterThan(0);
 
     const newRequest = env.server.requests[1];
     expect(newRequest.model).toBe("mock-model-2");
     expect(newRequest.reasoning_effort).toBe("high");
+    const requestUsers = newRequest.messages.filter((message: any) => message.role === "user");
+    expect(requestUsers.map((message: any) => contentText(message.content))).toEqual([
+      "SUMMARY RESULT",
+      "first cached",
+      "second cached",
+    ]);
+    expect(JSON.stringify(requestUsers[2].content)).toContain("image_url");
     expect(requestToolNames(newRequest)).toEqual(
       expect.arrayContaining(["transfer_marker", "handoff_summary"]),
     );

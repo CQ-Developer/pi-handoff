@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
+  CACHED_USER_MESSAGE_TYPE,
   ROLLBACK_ENTRY_TYPE,
   TRANSFER_ENTRY_TYPE,
   captureTransferState,
@@ -163,7 +164,13 @@ describe("restoreTransferState (TC-XFR-03 ~ TC-XFR-05)", () => {
 function createNewSessionCtx(result = { cancelled: false }) {
   const customEntries: Array<{ type: string; data: unknown }> = [];
   const messages: Array<{ role: string; content: unknown }> = [];
-  const sendUserMessage = vi.fn(async () => {});
+  const order: string[] = [];
+  const sendMessage = vi.fn(async (message: any) => {
+    order.push(`custom:${JSON.stringify(message.content)}`);
+  });
+  const sendUserMessage = vi.fn(async (content: any) => {
+    order.push(`user:${String(content)}`);
+  });
   const newSession = vi.fn(async (options: any) => {
     const sessionManager = {
       appendCustomEntry: vi.fn((customType: string, data: unknown) => {
@@ -176,7 +183,7 @@ function createNewSessionCtx(result = { cancelled: false }) {
       }),
     };
     await options.setup?.(sessionManager);
-    await options.withSession?.({ sendUserMessage });
+    await options.withSession?.({ sendMessage, sendUserMessage });
     return result;
   });
   return {
@@ -184,18 +191,20 @@ function createNewSessionCtx(result = { cancelled: false }) {
     newSession,
     customEntries,
     messages,
+    sendMessage,
     sendUserMessage,
+    order,
   };
 }
 
-describe("completeTransferToNewSession (TC-XFR-06 ~ TC-XFR-09)", () => {
+describe("completeTransferToNewSession (TC-ORD-01, TC-ORD-02, TC-ORD-04, TC-XFR-09)", () => {
   const state = {
     model: { provider: "mock", id: "model-1" },
     thinkingLevel: "high" as const,
     activeTools: ["read"],
   };
 
-  it("TC-XFR-06: N=0 appends no user messages in setup and sends summary_result from withSession", async () => {
+  it("TC-ORD-01: N=0 appends only transfer entry and sends summary_result", async () => {
     const fake = createNewSessionCtx();
     const result = await completeTransferToNewSession(fake.ctx, {
       parentSession: "/tmp/old.jsonl",
@@ -208,10 +217,11 @@ describe("completeTransferToNewSession (TC-XFR-06 ~ TC-XFR-09)", () => {
     expect(fake.newSession.mock.calls[0][0].parentSession).toBe("/tmp/old.jsonl");
     expect(fake.customEntries).toEqual([{ type: TRANSFER_ENTRY_TYPE, data: state }]);
     expect(fake.messages).toEqual([]);
+    expect(fake.sendMessage).not.toHaveBeenCalled();
     expect(fake.sendUserMessage).toHaveBeenCalledWith("SUMMARY");
   });
 
-  it("TC-XFR-07: N=2 appends summary_result + first message in setup and sends second from withSession", async () => {
+  it("TC-ORD-02: N=2 stages nextTurn custom messages before sending summary_result", async () => {
     const fake = createNewSessionCtx();
     await completeTransferToNewSession(fake.ctx, {
       parentSession: "/tmp/old.jsonl",
@@ -219,11 +229,31 @@ describe("completeTransferToNewSession (TC-XFR-06 ~ TC-XFR-09)", () => {
       cachedMessages: [{ content: "first cached" }, { content: "second cached" }],
       transferState: state,
     });
-    expect(fake.messages.map((message) => message.content)).toEqual(["SUMMARY", "first cached"]);
-    expect(fake.sendUserMessage).toHaveBeenCalledWith("second cached");
+    expect(fake.messages).toEqual([]);
+    expect(fake.customEntries).toEqual([{ type: TRANSFER_ENTRY_TYPE, data: state }]);
+    expect(fake.sendMessage.mock.calls).toEqual([
+      [
+        {
+          customType: CACHED_USER_MESSAGE_TYPE,
+          content: "first cached",
+          display: true,
+        },
+        { deliverAs: "nextTurn" },
+      ],
+      [
+        {
+          customType: CACHED_USER_MESSAGE_TYPE,
+          content: "second cached",
+          display: true,
+        },
+        { deliverAs: "nextTurn" },
+      ],
+    ]);
+    expect(fake.sendUserMessage).toHaveBeenCalledWith("SUMMARY");
+    expect(fake.order).toEqual(['custom:"first cached"', 'custom:"second cached"', "user:SUMMARY"]);
   });
 
-  it("TC-XFR-08: preserves text and image content in setup and withSession", async () => {
+  it("TC-ORD-04: preserves and clones text and image content in nextTurn staging", async () => {
     const fake = createNewSessionCtx();
     const imageA = { type: "image", data: "aW1hZ2UtYQ==", mimeType: "image/png" };
     const imageB = { type: "image", data: "aW1hZ2UtYg==", mimeType: "image/jpeg" };
@@ -238,10 +268,12 @@ describe("completeTransferToNewSession (TC-XFR-06 ~ TC-XFR-09)", () => {
       cachedMessages: [{ content: first as any }, { content: last }],
       transferState: state,
     });
-    expect(fake.messages.map((message) => message.content)).toEqual(["SUMMARY", first]);
-    expect(fake.sendUserMessage).toHaveBeenCalledWith(last);
-    expect(fake.messages[1].content).not.toBe(first);
-    expect((fake.messages[1].content as any)[1]).not.toBe(imageA);
+    expect(fake.sendMessage).toHaveBeenCalledTimes(2);
+    expect(fake.sendMessage.mock.calls[0][0].content).toEqual(first);
+    expect(fake.sendMessage.mock.calls[1][0].content).toEqual(last);
+    expect(fake.sendMessage.mock.calls[0][0].content).not.toBe(first);
+    expect((fake.sendMessage.mock.calls[0][0].content as any)[1]).not.toBe(imageA);
+    expect(fake.sendUserMessage).toHaveBeenCalledWith("SUMMARY");
   });
 
   it("TC-XFR-09: returns cancelled result from newSession", async () => {

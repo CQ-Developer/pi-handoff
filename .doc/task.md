@@ -55,7 +55,7 @@
 
 ### T01 修复新会话初始 system 消息顺序
 
-- 状态：`⬜ 未开始`
+- 状态：`✅ 已完成`
 - 依赖：无
 - 参考：`.doc/bugfix.md` §1
 - 工作项：
@@ -67,17 +67,16 @@
   - 确保 `summary_result` 和全部缓存用户消息都包含在 `system` 之后的第一次模型请求中，中间没有 assistant 回复，也不产生单独的首次运行。
   - 保留缓存消息的文本和图片内容、原始顺序和消息数量；不得重复或丢失消息。
   - 保持排除扩展来源输入的缓存规则，并保留摘要失败或 `newSession` 取消时的现有回滚/编辑器恢复行为。
-  - 实施时推荐验证的机制：
-    - 在 `setup` 期间通过内部 handoff 状态载荷（或其他非 transcript 中继方式）将缓存消息传给新的扩展实例。
-    - 在 `withSession` 中通过发送 `summary_result` 触发第一次运行。
-    - 在新会话的第一个 `before_agent_start` 中，用 `pi.sendUserMessage(content, { deliverAs: "steer" })` 入队缓存用户消息，使 Pi 在首次请求前通过初始 steering 轮询把它们排在 `summary_result` 之后发出。
-    - 允许使用其他替代机制，但必须满足上述精确的持久化顺序、同一首次请求、内容保留以及不产生重复消息的要求。
-  - 按新的暂存行为替换或修订旧的 `buildNewSessionMessagePlan()` 契约及其单元测试；如果有助于测试，可保留用于新会话消息计划的纯函数。
-  - 仅在暂存缓存消息所需范围内更新 `NewSessionTransferInput` 和 controller 流程；不要回归 `parentSession`、transfer 状态或 `newSession` 取消处理。
-- 交付物：更新后的 `src/session-transfer.ts`、必要时更新 `src/handoff-controller.ts`、更新/新增单元测试，以及断言原始 JSONL 顺序的真实环境 e2e 回归测试。
+  - 已确认的暂存机制（公开扩展 API）：
+    - `setup` 只写入非消息条目（`pi-handoff-transfer`，以及 T02 的 `session_info`），不写用户消息。
+    - `withSession` 中先对每条缓存消息调用 `replacedCtx.sendMessage({ customType: "pi-handoff-cached-user", content, display: true }, { deliverAs: "nextTurn" })` 入队（不触发运行），再调用一次 `replacedCtx.sendUserMessage(summary_result)` 启动唯一一次首次运行。
+    - 模型请求顺序为 `system -> summary_result(user) -> 各缓存消息(user 角色)`，全部位于同一次首次请求；JSONL 中缓存消息保存为 `custom_message`（`customType: pi-handoff-cached-user`），`summary_result` 仍为真实 `user` 消息。
+  - 按新的暂存行为替换或修订旧的 `buildNewSessionMessagePlan()` 契约及其单元测试，保留纯函数用于构造暂存计划。
+  - 不改变 controller 的事件/状态流程；保留 `parentSession`、transfer 状态、回滚与 `newSession` 取消处理。
+- 交付物：更新后的 `src/session-transfer.ts`、更新/新增单元测试，以及断言原始 JSONL 顺序与首次模型请求的真实环境 e2e 回归测试。
 - 测试用例：见 `TC-ORD-01` ~ `TC-ORD-08`。
-- 测试结果：`⬜ 待填写`
-- 验收结果：`⬜ 待填写`
+- 测试结果：`✅ 通过：单元测试 8 个文件 89 项通过（含 TC-ORD-01/02/04、TC-XFR-09）；e2e test/e2e/f01-system-order.e2e.test.ts、t05-session-transfer、t07-handoff-controller、t10-full-verification 共 4 个文件 10 项通过（含 N=1/多消息+图片/N=0 原始 JSONL 顺序与首次请求检查）；日志见 .verify/records/T01/unit.log、e2e.log`
+- 验收结果：`✅ 通过：新会话 setup 不再写用户消息；system 位于第一条；N>0 时 summary_result 与全部缓存消息按顺序进入同一次首次模型请求，N=0 保持 system -> summary_result；缓存文本/图片与顺序完整；未重复、未误缓存扩展输入；失败回滚/编辑器恢复回归通过`
 
 ### T02 将父会话名称继承到新的 handoff 会话
 
@@ -171,14 +170,14 @@
 
 | ID | 场景与步骤 | 预期结果 | 测试方式 | 结果 |
 |---|---|---|---|---|
-| TC-ORD-01 | 单元：`completeTransferToNewSession` 且 `N = 0` | `setup` 只追加非消息 transfer 条目（不写用户消息）；`withSession` 以 `summary_result` 触发首次运行；持久化顺序为 `system` 后接 `summary_result` | `test/session-transfer.test.ts` | `⬜ 未运行` |
-| TC-ORD-02 | 单元：`completeTransferToNewSession` 且 `N = 2` 条缓存消息 | `setup` 不追加用户消息；新会话暂存保持 `summary_result`、缓存消息 1、缓存消息 2 的顺序；缓存内容被复制且不修改源数据 | `test/session-transfer.test.ts` | `⬜ 未运行` |
-| TC-ORD-03 | 真实 e2e：用户输入触发 handoff，缓存 `N = 1` 条输入 | 新会话 JSONL 消息条目顺序为 `system` -> `summary_result` -> 缓存输入 -> assistant；没有任何用户消息位于第一条 `system` 之前；第一次模型请求以 system 开头，随后按顺序包含 `summary_result` 和缓存输入 | 真实 `pi` JSON/RPC e2e | `⬜ 未运行` |
-| TC-ORD-04 | 真实 e2e：用户输入触发 handoff，缓存多条消息且包含图片 | 所有缓存消息按提交顺序出现在 `summary_result` 之后，且位于同一个首次模型请求中；文本和图片内容保持完整 | 真实 `pi` RPC e2e | `⬜ 未运行` |
-| TC-ORD-05 | 回归：工具调用触发或手动 `/handoff`，`N = 0` | 新会话 JSONL 顺序仍为 `system` -> `summary_result`；首次模型请求同时包含两者；没有额外用户消息注入 | 单元 + 真实 e2e | `⬜ 未运行` |
-| TC-ORD-06 | 原始 JSONL 完整性检查 | 新会话没有重复、缺失或占位用户消息；缓存消息作为 user 角色消息恰好各出现一次；transfer/name 自定义条目留在模型消息之外 | 真实 e2e JSONL 检查 | `⬜ 未运行` |
-| TC-ORD-07 | 失败/中止回归 | 摘要失败或 `newSession` 被取消仍会回滚旧会话树、追加 `pi-handoff-rollback`，并将缓存消息恢复到编辑器 | 现有及更新的单元/e2e 测试 | `⬜ 未运行` |
-| TC-ORD-08 | 扩展来源输入与单次首次运行 | 为暂存首次运行内部发送的消息不会再次进入用户缓存（忽略 `source: "extension"`）；新会话执行一次包含完整有序批次的初始模型请求，没有额外中间 assistant 回复 | 单元 + 真实 e2e | `⬜ 未运行` |
+| TC-ORD-01 | 单元：`completeTransferToNewSession` 且 `N = 0` | `setup` 只追加非消息 transfer 条目（不写用户消息）；不调用 `sendMessage`；`withSession` 以 `summary_result` 触发首次运行；持久化顺序为 `system` 后接 `summary_result` | `test/session-transfer.test.ts` | `✅ 通过` |
+| TC-ORD-02 | 单元：`completeTransferToNewSession` 且 `N = 2` 条缓存消息 | `setup` 不追加用户消息；`withSession` 先以 `deliverAs: "nextTurn"` 的 `pi-handoff-cached-user` `custom_message` 按顺序暂存缓存消息，再发送 `summary_result`；缓存内容被复制且不修改源数据 | `test/session-transfer.test.ts` | `✅ 通过` |
+| TC-ORD-03 | 真实 e2e：用户输入触发 handoff，缓存 `N = 1` 条输入 | 新会话 JSONL transcript 顺序为 `system(message)` -> `summary_result(user message)` -> 缓存输入(`custom_message`) -> assistant；没有任何用户消息位于第一条 `system` 之前；第一次模型请求以 system 开头，随后按顺序包含 `summary_result` 和缓存输入 | 真实 `pi` JSON/RPC e2e | `✅ 通过` |
+| TC-ORD-04 | 真实 e2e：用户输入触发 handoff，缓存多条消息且包含图片 | 所有缓存消息按提交顺序出现在 `summary_result` 之后，且位于同一个首次模型请求中；文本和图片内容保持完整，JSONL 中缓存消息以 `custom_message` 持久化 | 真实 `pi` RPC e2e | `✅ 通过` |
+| TC-ORD-05 | 回归：工具调用触发或手动 `/handoff`，`N = 0` | 新会话 transcript 顺序仍为 `system` -> `summary_result`；首次模型请求同时包含两者；没有额外用户消息或缓存 custom_message 注入 | 单元 + 真实 e2e | `✅ 通过` |
+| TC-ORD-06 | 原始 JSONL 完整性检查 | 新会话没有重复、缺失或占位用户消息；summary_result 作为 user 条目恰好出现一次；缓存消息以 `custom_message` 条目恰好各出现一次，并以 user 角色进入模型请求；transfer/name 自定义条目留在模型消息之外 | 真实 e2e JSONL 检查 | `✅ 通过` |
+| TC-ORD-07 | 失败/中止回归 | 摘要失败或 `newSession` 被取消仍会回滚旧会话树、追加 `pi-handoff-rollback`，并将缓存消息恢复到编辑器 | 现有及更新的单元/e2e 测试 | `✅ 通过` |
+| TC-ORD-08 | 扩展来源输入与单次首次运行 | 为暂存首次运行内部发送的消息不会再次进入用户缓存（忽略 `source: "extension"`）；新会话执行一次包含完整有序批次的初始模型请求，没有额外中间 assistant 回复 | 单元 + 真实 e2e | `✅ 通过` |
 
 ### 3.2 父会话名称继承（TC-NAME）
 
@@ -230,10 +229,10 @@
 
 | ID | 验收项 | 验证方式 | 预期结果 | 验收结果 |
 |---|---|---|---|---|
-| AC-01 | `N > 0` 时新会话 system 消息位于第一条 | 用例 TC-ORD-02 ~ TC-ORD-04、TC-ORD-06 | 原始新会话 JSONL 和首次 provider 请求顺序为 `system -> summary_result -> 缓存用户消息` | `⬜ 待验证` |
-| AC-02 | `N = 0` 新会话回归 | 用例 TC-ORD-01、TC-ORD-05 | 顺序保持 `system -> summary_result`，无额外用户消息 | `⬜ 待验证` |
-| AC-03 | 缓存内容与同一次首次请求 | 用例 TC-ORD-02 ~ TC-ORD-04、TC-ORD-08 | 文本/图片顺序保留，全部消息位于同一次首次请求，无重复/丢失/误缓存扩展消息 | `⬜ 待验证` |
-| AC-04 | 失败回滚/编辑器恢复回归 | 用例 TC-ORD-07 | 现有回滚、marker 持久化和编辑器恢复保持不变 | `⬜ 待验证` |
+| AC-01 | `N > 0` 时新会话 system 消息位于第一条 | 用例 TC-ORD-02 ~ TC-ORD-04、TC-ORD-06 | 原始新会话 JSONL 和首次 provider 请求顺序为 `system -> summary_result -> 缓存用户消息`（缓存消息持久化为 `custom_message`，模型请求中为 user 角色） | `✅ 通过（TC-ORD-02 ~ TC-ORD-04、TC-ORD-06；f01 e2e 验证原始 JSONL 与首次请求）` |
+| AC-02 | `N = 0` 新会话回归 | 用例 TC-ORD-01、TC-ORD-05 | 顺序保持 `system -> summary_result`，无额外用户消息或缓存 custom_message | `✅ 通过（TC-ORD-01、TC-ORD-05；f01/manual idle e2e）` |
+| AC-03 | 缓存内容与同一次首次请求 | 用例 TC-ORD-02 ~ TC-ORD-04、TC-ORD-08 | 文本/图片顺序保留，全部消息位于同一次首次请求，无重复/丢失/误缓存扩展消息 | `✅ 通过（TC-ORD-02 ~ TC-ORD-04、TC-ORD-08；N=2 文本+图片首次请求一次通过）` |
+| AC-04 | 失败回滚/编辑器恢复回归 | 用例 TC-ORD-07 | 现有回滚、marker 持久化和编辑器恢复保持不变 | `✅ 通过（TC-ORD-07；t07 失败回滚 e2e）` |
 | AC-05 | 父会话名称继承 | 用例 TC-NAME-01 ~ TC-NAME-06 | 已命名父会话创建子 `session_info`；未命名不创建；名称清理与手动重命名覆盖正确 | `⬜ 待验证` |
 | AC-06 | `handoff_summary` 渲染匹配 `write` | 用例 TC-RENDER-01 ~ TC-RENDER-09 | 折叠显示 10 行预览 + footer、展开显示全部、Markdown 规范化高亮、无转义 `\n`、成功结果隐藏、错误结果显示、不完整参数安全 | `✅ 通过（TC-RENDER-01 ~ TC-RENDER-09；真实 TUI 折叠/展开通过）` |
 | AC-07 | 现有行为无回归 | 全部单元和 e2e 测试套件 | provider mappings、阈值、触发、回滚、设置 UI、配置/prompt 加载和状态继承仍通过 | `⬜ 待验证` |

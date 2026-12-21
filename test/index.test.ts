@@ -108,6 +108,7 @@ function createRuntimeContext(options: { newSessionRecords?: any[]; draft?: stri
         options: newSessionOptions,
         customEntries: [] as any[],
         messages: [] as any[],
+        sentCustomMessages: [] as any[],
         sentUserMessages: [] as any[],
       };
       const sessionManager = {
@@ -118,6 +119,9 @@ function createRuntimeContext(options: { newSessionRecords?: any[]; draft?: stri
       };
       await newSessionOptions.setup?.(sessionManager);
       await newSessionOptions.withSession?.({
+        sendMessage: vi.fn(async (message: any, options: any) =>
+          record.sentCustomMessages.push({ message, options }),
+        ),
         sendUserMessage: vi.fn(async (content: any) => record.sentUserMessages.push(content)),
       });
       records.push(record);

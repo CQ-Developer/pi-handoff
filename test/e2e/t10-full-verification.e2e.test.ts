@@ -214,10 +214,18 @@ describe("T10 full real-environment verification", () => {
     const { newFile, oldFile } = findNewSession(env.agentDir);
     expect(newFile).toBeTruthy();
     expect(oldFile).toBeTruthy();
-    const newUsers = newFile!.entries
-      .filter((entry) => entry.type === "message" && entry.message.role === "user")
+    const newMessageEntries = newFile!.entries.filter((entry) => entry.type === "message");
+    expect(newMessageEntries.find((entry) => entry.message.role !== "assistant")?.message.role).toBe(
+      "system",
+    );
+    const newUsers = newMessageEntries
+      .filter((entry) => entry.message.role === "user")
       .map((entry) => userMessageText(entry.message.content));
-    expect(newUsers).toEqual([summaryText, "queued user message"]);
+    expect(newUsers).toEqual([summaryText]);
+    const cachedEntries = newFile!.entries.filter(
+      (entry) => entry.type === "custom_message" && entry.customType === "pi-handoff-cached-user",
+    );
+    expect(cachedEntries.map((entry) => userMessageText(entry.content))).toEqual(["queued user message"]);
     expect(JSON.stringify(newFile!.entries)).toContain("user input new session reply");
     const oldCustomEntries = oldFile!.entries.filter((entry) => entry.type === "custom");
     expect(oldCustomEntries.some((entry) => entry.customType === "pi-handoff-rollback")).toBe(false);
