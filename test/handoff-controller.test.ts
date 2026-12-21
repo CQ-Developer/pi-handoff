@@ -264,6 +264,16 @@ describe("session start and lifecycle (TC-CTL-01 ~ TC-CTL-03, TC-CTL-20)", () =>
     expect(pi.setActiveTools).toHaveBeenCalledWith(["read", "write", "handoff_summary"]);
   });
 
+  it("TC-CTL-21: rejects unsolicited summary capture outside summarizing", async () => {
+    const { controller, ctx, pi } = await startDefault();
+    expect(controller.onSummaryCaptured("unsolicited")).toBe(false);
+    expect(controller.getState()).toBe("idle");
+
+    await beginToolSummary(controller, ctx, pi);
+    expect(controller.getState()).toBe("summarizing");
+    expect(controller.onSummaryCaptured("expected")).toBe(true);
+  });
+
   it("TC-NAME-03: captures parent session name before newSession and writes session_info", async () => {
     const getSessionName = vi.fn(() => "Parent Session Name");
     const { pi, controller, ctx, newSessionRecords } = await startDefault({}, { getSessionName });

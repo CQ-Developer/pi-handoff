@@ -65,6 +65,18 @@ describe("summary tool (TC-TOOL-01 ~ TC-TOOL-05)", () => {
     }
     expect(received).toEqual([...documents]);
   });
+
+  it("rejects an unsolicited call without terminating the normal run", async () => {
+    const onSummary = vi.fn(() => false);
+    const tool = createHandoffSummaryTool(onSummary);
+    const result = await executeTool(tool, "unsolicited");
+    expect(onSummary).toHaveBeenCalledWith("unsolicited");
+    expect(result.isError).toBe(true);
+    expect(result.terminate).not.toBe(true);
+    expect(result.details).toEqual({});
+    expect(result.content[0]?.type).toBe("text");
+    expect((result.content[0] as { text?: string } | undefined)?.text).toContain("rejected");
+  });
 });
 
 function createFakeTheme() {

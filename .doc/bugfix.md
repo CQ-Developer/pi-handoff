@@ -219,6 +219,25 @@ Resume Session 列表优先显示会话自身的 `session_info` 名称，没有�
 - 使用 render context 的 `keyHint()` 生成展开提示，未直接导入 `keyHint`。
 - 已增加 `TC-RENDER-01` ~ `TC-RENDER-09` 单元测试，并在 `test/e2e/t03-summary-tool.e2e.test.ts` 中用真实 TUI 验证折叠/展开渲染。
 
+## 6. 手动真实环境发现：子会话自行调用 `handoff_summary`
+
+### 现象
+
+在手动真实环境测试中，handoff 创建的子会话在普通对话里自行调用了 `handoff_summary`；调用后工具返回成功并 `terminate: true`，导致该轮正常回复被提前结束。
+
+### 原因
+
+1. 测试用汇总提示词要求模型在交接文档中包含“用户偏好与约束”，模型把本次 `summary_prompt` 和 `handoff_summary` 调用规则写入了交接文档；子会话模型读到这份 `summary_result` 后误把它当成当前指令，于是自行调用 `handoff_summary`。
+2. 扩展侧 `createHandoffSummaryTool` 的 `execute` 无条件接受调用并返回 `terminate: true`；`HandoffController.onSummaryCaptured` 也无论状态都记录结果，导致非总结状态下的误调用会终止正常 run。
+3. 手动测试环境 `maxTokens: 1024` 配合 `thinking: low` 导致推理模型出现两次 `stopReason: "length"` 的空回复（其中一次触发了失败回滚），需要提高输出预算或关闭 thinking。
+
+### 修复
+
+- `HandoffController.onSummaryCaptured()` 仅在状态为 `summarizing` 时接受并记录摘要，否则返回 `false`。
+- `handoff_summary` 工具在回调返回 `false` 时返回 `isError: true` 的错误结果（不设置 `terminate`），让模型继续正常回答，不记录 summary，也不触发新会话。
+- 单元测试覆盖拒绝路径；新增 `test/e2e/f03-unsolicited-summary.e2e.test.ts` 验证真实 Pi 中误调用被拒绝且正常对话继续。
+- 手动测试环境调整：`handoff.md` 明确禁止把总结请求、system prompt、工具名或 `handoff_summary` 调用规则写入交接文档；`models.json` 改为 `contextWindow: 10000`、`maxTokens: 2048`，启动脚本使用 `--thinking off` 避免截断。
+
 ## 参考资料
 
 - `.doc/feature.md` §3（`Handoff Mechanism`）

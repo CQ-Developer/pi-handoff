@@ -85,7 +85,7 @@ export function formatHandoffSummaryResult(
   return `\n${theme.fg("error", output)}`;
 }
 
-export function createHandoffSummaryTool(onSummary: (summary: string) => void): ToolDefinition {
+export function createHandoffSummaryTool(onSummary: (summary: string) => unknown): ToolDefinition {
   return defineTool({
     name: HANDOFF_SUMMARY_TOOL_NAME,
     label: "Handoff Summary",
@@ -99,7 +99,19 @@ export function createHandoffSummaryTool(onSummary: (summary: string) => void): 
     }),
     constrainedSampling: { type: "json_schema", strict: "prefer" },
     async execute(_toolCallId, params) {
-      onSummary(params.summary);
+      const accepted = onSummary(params.summary) !== false;
+      if (!accepted) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: "handoff_summary rejected: no handoff summarization request is in progress. Do not call handoff_summary unless tool_choice explicitly selects it; answer the user's request normally.",
+            },
+          ],
+          details: {},
+          isError: true,
+        };
+      }
       return {
         content: [{ type: "text", text: "Handoff summary recorded." }],
         details: {},

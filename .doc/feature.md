@@ -133,6 +133,7 @@ The extension registers `/handoff` in TUI so the user can trigger handoff manual
 - A successful `handoff_summary` call ends with terminating behavior and does not trigger an extra follow-up model request; `summary_result` is taken directly from the tool argument's `summary` field without trimming or modification.
 - `handoff_summary` TUI rendering matches the built-in `write` tool: a bold `handoff_summary` title with a Markdown-highlighted preview of the first 10 lines, a muted `... (N more lines, T total, <expand hint>)` footer when truncated, full content when expanded, no success result text (`Handoff summary recorded.` hidden), and red error text on failure; partial or invalid arguments render safely without crashing.
 - Success condition: the summary request completes normally and the model calls the `handoff_summary` tool; tool parameters are validated by Pi against the schema. If the model does not call the tool, the run errors, the run is aborted, or the response is truncated by output length, it is treated as failure.
+- Unsolicited `handoff_summary` calls outside an active summarization are rejected by the tool with an error result and do not terminate the current run or record a summary, so a normal conversation cannot be hijacked by a model that misreads a handover document as a summary instruction.
 
 ### 4.6 User Input and Commands During Summarization and Streaming
 

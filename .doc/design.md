@@ -297,7 +297,7 @@ function formatHandoffSummaryResult(result: { content: Array<{ type: string; tex
 - Parameter schema: `Type.Object({ summary: Type.String({ description: "The complete handover document." }) })`.
 - `description` describes its purpose normally; `promptGuidelines` states "do not call on your own; only call when explicitly selected by `tool_choice`".
 - `constrainedSampling: { type: "json_schema", strict: "prefer" }`; `promptSnippet` is not set.
-- `execute(toolCallId, params)`: Pi has validated params against the schema; call `onSummary(params.summary)` and return a minimal confirmation result (`content` confirmation text, `details: {}`, `terminate: true`).
+- `execute(toolCallId, params)`: Pi has validated params against the schema; call `onSummary(params.summary)`. `HandoffController.onSummaryCaptured` accepts only while state is `summarizing` and returns a boolean; when rejected, the tool returns an `isError: true` result with guidance to continue normally and does **not** set `terminate`, so unsolicited model calls cannot hijack a normal turn. Accepted calls return the minimal confirmation result (`content` confirmation text, `details: {}`, `terminate: true`).
 - `renderCall`/`renderResult` follow the built-in `write` renderer layout and behavior described in Section 1.4 (default boxed shell, Markdown highlighting via `highlightCode`, collapsed 10-line preview with expandable footer, hidden success result, visible error result, safe handling of partial/invalid args, `Text`/`Container` reuse).
 - `index.ts` calls `pi.registerTool(createHandoffSummaryTool((summary) => controller.onSummaryCaptured(summary)))` during extension load.
 
@@ -345,7 +345,7 @@ class HandoffController {
 - `onToolCall`: when idle, checks `auto` and threshold to decide whether to enter `summaryPending` and send `summary_prompt` through steering.
 - `onMessageEnd`: recognizes the `summary_prompt` user message during summarization, records `preSummaryLeafId` before persistence, and switches to `summarizing`.
 - `onBeforeProviderRequest`: when in `summarizing`, calls `providers.forceSummaryToolChoice(ctx.model.api, event.payload)`.
-- `onSummaryCaptured`: called after the `handoff_summary` tool executes successfully, recording `summaryToolResult`.
+- `onSummaryCaptured`: called by the `handoff_summary` tool; accepts and records `summaryToolResult` only when state is `summarizing`, otherwise returns `false` so the tool reports an error without terminating the run.
 - `onAgentSettled`: final success/failure decision (missing `summary_result`, `aborted`, or latest assistant message `stopReason` of `error` / `aborted` / `length` are all failures), sets `pendingInternalAction`, and schedules the internal `/handoff`.
 - `onHandoffCommand`: consumes `pendingInternalAction` first (start idle summary / create new session / failure rollback); otherwise handles user manual `/handoff`.
 - `onSessionShutdown`: clears in-memory state.

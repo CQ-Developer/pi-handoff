@@ -77,7 +77,7 @@ Config and prompt are read when the extension loads or the session initializes. 
 
 - The `handoff_summary` tool stays permanently active, and summary requests are forced to call it through `before_provider_request`. Only Pi's built-in chat APIs are supported; request payloads are left unchanged for `pi-virtual` and unknown custom APIs.
 - `handoff_summary` is rendered like the built-in `write` tool: a Markdown-highlighted preview of the first 10 lines with an expandable line-count footer, full document when expanded, and no success confirmation text; errors are shown in red.
-- Summarization succeeds only when the request completes normally and `handoff_summary` is called successfully; missing tool calls, errors, aborts, and truncation all trigger failure rollback.
+- Summarization succeeds only when the request completes normally and `handoff_summary` is called successfully; missing tool calls, errors, aborts, and truncation all trigger failure rollback. Unsolicited `handoff_summary` calls outside an active summarization are rejected with an error result without terminating the current run.
 - Pi itself is not modified and there are no third-party runtime dependencies; Pi host packages are declared in `peerDependencies`.
 
 ## Development

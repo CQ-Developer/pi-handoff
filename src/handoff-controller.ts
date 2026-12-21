@@ -209,8 +209,10 @@ export class HandoffController {
     this.state = "summarizing";
   }
 
-  onSummaryCaptured(summary: string): void {
+  onSummaryCaptured(summary: string): boolean {
+    if (this.state !== "summarizing") return false;
     this.summaryToolResult = summary;
+    return true;
   }
 
   onBeforeProviderRequest(event: BeforeProviderRequestEvent, ctx: ExtensionContext): unknown {
