@@ -26,9 +26,9 @@
 
 | 项目 | 内容 |
 |---|---|
-| 总体状态 | `🔄 进行中（T01-T05 已完成；T06 真实模型手动测试进行中）` |
-| 总体测试结果 | `✅ 通过：npm run check 最新通过（20 个测试文件、117 项测试：95 项单元 + 22 项真实环境 e2e）；另完成真实模型手动测试核心路径（manual/）` |
-| 总体验收结果 | `🔄 进行中：AC-01 ~ AC-08、AC-MAN-01 ~ AC-MAN-03 自动化验收已通过；T06 手动测试剩余多缓存输入和失败回滚待测` |
+| 总体状态 | `✅ 已完成（T01-T06 全部完成）` |
+| 总体测试结果 | `✅ 通过：npm run check 最新通过（20 个测试文件、117 项测试：95 项单元 + 22 项真实环境 e2e）；真实模型手动测试 TC-MAN-01 ~ TC-MAN-07 全部通过（manual/）` |
+| 总体验收结果 | `✅ 通过：AC-01 ~ AC-08、AC-MAN-01 ~ AC-MAN-04 全部通过` |
 | 备注 | `本任务说明包含 T01-T06；修复决策见 .doc/bugfix.md；手动测试环境见 pi-handoff-test/manual；新增误调用修复见 f05f498` |
 
 ## 1. 目标与范围
@@ -164,7 +164,7 @@
 
 ### T06 真实模型手动测试与误调用修复
 
-- 状态：`🔄 进行中`
+- 状态：`✅ 已完成`
 - 依赖：T01 ~ T05
 - 工作项：
   - 在 `pi-handoff-test/manual/` 搭建隔离真实环境：复制真实模型配置，`contextWindow: 10000`、`maxTokens: 2048`、`--thinking off`、`threshold: 0.7`、`compaction.enabled: false`；扩展通过 `src/index.ts` 加载，不加载其他扩展/MCP。
@@ -177,13 +177,13 @@
   - 手动测试期间发现并修复：
     - 子会话可能因交接文档包含总结/工具调用规则而误调用 `handoff_summary`，且旧实现会接受并 `terminate: true`；已修复为仅在 `summarizing` 状态接受，否则返回 `isError` 且不终止正常 run（提交 `f05f498`）；新增单元测试与 `test/e2e/f03-unsolicited-summary.e2e.test.ts`；
     - 手动环境 `maxTokens: 1024` + `thinking: low` 导致两次 `stopReason: "length"`，已调整为 `maxTokens: 2048`、`contextWindow: 10000`、`--thinking off`，并强化 `handoff.md` 禁止写入总结/工具调用规则。
-  - 待完成手动场景：
-    - 多个缓存用户输入（N>=2，含图片优先）在真实模型下一次首次请求中按顺序保留；
-    - 真实模型下中止/失败后的会话树回滚、`pi-handoff-rollback` 标记与编辑器缓存恢复。
+  - 后续完成的手动场景：
+    - 多个缓存输入（N=2）：`/handoff` 期间连续发送两条缓存消息，新会话 `2026-12-21T17-40-15-680Z_01a299b0-92c0-7241-8cab-86c07550c67d.jsonl` 顺序为 system -> summary_result(user) -> `pi-handoff-cached-user` x2 -> assistant，模型回复“缓存消息一已收到。缓存消息二已收到。”；图片缓存另由真实 Pi e2e f01 验证；
+    - 中止回滚：同一会话中发送 `/handoff` 后缓存一条输入并立即 Esc 中止，总结 prompt/assistant(aborted) 留在废弃分支，活跃分支回滚到 `preSummaryLeafId` 并追加 `pi-handoff-rollback`，未创建新会话，缓存文本未写入 JSONL 而是恢复到编辑器（用户确认）。
 - 交付物：手动测试日志与结论回填、手动环境与提示词配置、误调用修复代码与测试。
 - 测试用例：见 `TC-MAN-01` ~ `TC-MAN-07`。
-- 测试结果：`🔄 进行中：手动真实模型已通过 TC-MAN-01 ~ TC-MAN-05；误调用修复后 npm run check 20 个文件、117 项测试全部通过（95 单元 + 22 e2e，日志 .verify/records/unsolicited-summary/check.log）；真实手动会话日志见 pi-handoff-test/manual/agent/sessions/`
-- 验收结果：`🔄 部分通过：核心手动路径与误调用修复已通过；TC-MAN-06（多缓存/图片）与 TC-MAN-07（失败回滚）待测`
+- 测试结果：`✅ 通过：真实模型手动 TC-MAN-01 ~ TC-MAN-07 全部通过；误调用修复后 npm run check 20 个文件、117 项测试全部通过（95 单元 + 22 e2e，日志 .verify/records/unsolicited-summary/check.log）；真实手动会话日志见 pi-handoff-test/manual/agent/sessions/`
+- 验收结果：`✅ 通过：启动连通、handoff_summary 渲染、名称继承/Threaded、阈值触发 N=1、多缓存 N=2、误调用拒绝与中止回滚/编辑器恢复均符合预期`
 
 ## 3. 测试用例
 
@@ -236,8 +236,8 @@
 | TC-MAN-03 | 命名父会话、多代 `/handoff`、重命名子会话、`/resume` Threaded 检查 | 子会话继承名称；重命名后下一次继承新名称；Threaded 显示 `└─` 层级和对应名称 | 真实 Pi TUI + 日志 | `✅ 通过` |
 | TC-MAN-04 | 上下文达到 70% 后发送触发输入（N=1） | 自动 handoff；新会话 transcript 为 system -> summary_result(user) -> 缓存输入(custom_message) -> assistant，首次请求顺序一致，模型正确响应缓存输入 | 真实 Pi TUI + 日志 | `✅ 通过` |
 | TC-MAN-05 | 子会话普通对话与误调用防护 | 子会话不再自行调用 `handoff_summary`；若模型误调用则被拒绝且不终止正常 run；手动日志与 f03 e2e 均通过 | 真实 Pi TUI + f03 e2e | `✅ 通过` |
-| TC-MAN-06 | 多个缓存输入（N>=2，含图片优先） | 总结期间连续发送多条输入（至少一条带图片），新会话按顺序保存全部 `custom_message`，首次请求全部作为 user 角色消息且内容/图片完整 | 真实 Pi TUI + 日志 | `⬜ 未运行` |
-| TC-MAN-07 | 真实模型下中止总结导致失败回滚 | 中止后不创建新会话，旧会话树回滚并追加 `pi-handoff-rollback`，缓存输入恢复到编辑器，后续可继续正常对话 | 真实 Pi TUI + 日志 | `⬜ 未运行` |
+| TC-MAN-06 | 多个缓存输入（N>=2，含图片优先） | 总结期间连续发送多条输入（至少一条带图片），新会话按顺序保存全部 `custom_message`，首次请求全部作为 user 角色消息且内容/图片完整 | 真实 Pi TUI + 日志 | `✅ 通过（真实模型手动 N=2 文本顺序正确；图片缓存由 f01 真实 Pi e2e 验证）` |
+| TC-MAN-07 | 真实模型下中止总结导致失败回滚 | 中止后不创建新会话，旧会话树回滚并追加 `pi-handoff-rollback`，缓存输入恢复到编辑器，后续可继续正常对话 | 真实 Pi TUI + 日志 | `✅ 通过（日志确认活跃分支回滚/标记/废弃分支与缓存文本未持久化，用户确认编辑器恢复）` |
 
 ### 3.5 文档与验证（TC-DOC）
 
@@ -280,12 +280,12 @@
 | AC-MAN-01 | 真实 TUI `handoff_summary` 渲染 | 在真实 Pi TUI 中触发 handoff，观察 summary 工具行在展开前后的显示 | 行样式类似 `write` 工具：标题、空行、可读 Markdown 预览、行数 footer，展开显示完整文档；不出现转义参数字符串和 `Handoff summary recorded.` | `✅ 通过（真实 TUI tmux 折叠/展开捕获）` |
 | AC-MAN-02 | 真实 TUI 会话谱系与名称 | 在 Resume Session（Threaded）中检查已命名父会话 handoff 出的子会话；然后重命名子会话并再次触发 handoff | 子会话嵌套在父会话下；子会话显示继承名称；重命名后下一次 handoff 继承新名称；未命名父会话回退到 summary 第一行 | `✅ 通过（f02 真实 tmux TUI：Resume Session Threaded 显示 Parent Named/Child Renamed 与 └─ 层级；多代/重命名/未命名回退 e2e 通过）` |
 | AC-MAN-03 | 携带缓存用户输入的真实 handoff | 触发带文本/图片缓存输入的用户输入 handoff；检查 Session Tree 和会话 JSONL | 初始 system 消息位于第一条；summary 和缓存输入按顺序紧随其后；首次模型请求按顺序包含全部内容 | `✅ 通过（f01 真实 RPC/JSONL 验证 N=2 文本+图片缓存输入顺序与首次请求；真实模型手动 N=1 通过 TC-MAN-04）` |
-| AC-MAN-04 | 真实模型隔离环境手动验收 | 按 `pi-handoff-test/manual/` 流程启动真实模型，完成手动 `/handoff`、渲染、名称继承、阈值触发与缓存输入、误调用防护 | 启动/连通、渲染、名称继承、自动触发、缓存输入顺序与子会话正常对话均符合预期；误调用被拒绝 | `🔄 进行中（TC-MAN-01 ~ TC-MAN-05 通过；TC-MAN-06/07 待测）` |
+| AC-MAN-04 | 真实模型隔离环境手动验收 | 按 `pi-handoff-test/manual/` 流程启动真实模型，完成手动 `/handoff`、渲染、名称继承、阈值触发与缓存输入、误调用防护、多缓存输入和中止回滚 | 启动/连通、渲染、名称继承、自动触发、缓存输入顺序、多缓存、子会话正常对话、误调用拒绝与失败回滚均符合预期 | `✅ 通过（TC-MAN-01 ~ TC-MAN-07 全部通过）` |
 
 ### 4.4 总体验收结果
 
 - 总体状态：`✅ 已完成`
-- 总体测试结果：`✅ 通过（npm run check：19 个文件、114 项测试全部通过；93 单元 + 21 e2e；日志 .verify/records/T05/check.log、vitest-verbose.log）`
-- 总体验收结果：`✅ 通过（AC-01 ~ AC-08、AC-MAN-01 ~ AC-MAN-03 全部通过）`
-- 遗留问题：`无（缓存消息以 custom_message 持久化是已确认的 nextTurn 方案）`
-- 验收人/日期：`Pi Coding Agent / 2026-12-21`
+- 总体测试结果：`✅ 通过（npm run check 最新：20 个文件、117 项测试全部通过；95 单元 + 22 e2e，日志 .verify/records/unsolicited-summary/check.log；真实模型手动 TC-MAN-01 ~ TC-MAN-07 全部通过）`
+- 总体验收结果：`✅ 通过（AC-01 ~ AC-08、AC-MAN-01 ~ AC-MAN-04 全部通过）`
+- 遗留问题：`无（缓存消息以 custom_message 持久化是已确认的 nextTurn 方案；图片手动附件由真实 Pi e2e 覆盖）`
+- 验收人/日期：`Pi Coding Agent / 2026-12-22`
