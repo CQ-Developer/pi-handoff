@@ -26,9 +26,9 @@
 
 | 项目 | 内容 |
 |---|---|
-| 总体状态 | `⬜ 未开始` |
-| 总体测试结果 | `⬜ 待填写` |
-| 总体验收结果 | `⬜ 待填写` |
+| 总体状态 | `✅ 已完成` |
+| 总体测试结果 | `✅ 通过：npm run check 全部通过（19 个测试文件、114 项测试：93 项单元 + 21 项真实环境 e2e）` |
+| 总体验收结果 | `✅ 通过：AC-01 ~ AC-08、AC-MAN-01 ~ AC-MAN-03 全部通过` |
 | 备注 | `本任务说明包含 T01-T05；修复决策见 .doc/bugfix.md` |
 
 ## 1. 目标与范围
@@ -145,7 +145,7 @@
 
 ### T05 全量验证与验收
 
-- 状态：`⬜ 未开始`
+- 状态：`✅ 已完成`
 - 依赖：T01、T02、T03、T04
 - 工作项：
   - 运行 `npm run check`，确保 `typecheck`、`lint`、`format:check` 以及全部 Vitest 单元/e2e 测试通过。
@@ -159,8 +159,8 @@
   - 汇总任何遗留问题或风险；任何必需验证缺失时不得标记完成。
 - 交付物：回填完整的本文档记录和通过的检查结果。
 - 测试用例：第 3 节全部测试用例。
-- 测试结果：`⬜ 待填写`
-- 验收结果：`⬜ 待填写`
+- 测试结果：`✅ 通过：npm run check 全部通过（typecheck / lint / format:check 无错误；Vitest 19 个文件、114 项测试全部通过：8 个单元文件 93 项 + 11 个真实环境 e2e 文件 21 项）；真实环境覆盖 JSON/RPC/tmux TUI、系统消息顺序与图片缓存、父会话名称多代继承与重命名、Resume Session Threaded 显示、write 风格渲染折叠/展开、失败回滚与设置界面；日志见 .verify/records/T05/check.log、vitest-verbose.log`
+- 验收结果：`✅ 通过：AC-01 ~ AC-08、AC-MAN-01 ~ AC-MAN-03 全部满足；无遗留问题`
 
 ## 3. 测试用例
 
@@ -216,14 +216,14 @@
 
 ### 4.1 自动化检查标准
 
-- 状态：`⬜ 待验证`
+- 状态：`✅ 已通过`
 - `npm run typecheck` 通过；
 - `npm run lint` 通过；
 - `npm run format:check` 通过；
 - `npm run test` 全部单元测试和真实环境 e2e 测试通过；
 - 没有未处理的编译错误、测试失败或格式问题。
-- 测试结果：`⬜ 待填写`
-- 验收结果：`⬜ 待填写`
+- 测试结果：`✅ 通过：npm run check（19 个测试文件、114 项测试全部通过；日志 .verify/records/T05/check.log、vitest-verbose.log）`
+- 验收结果：`✅ 通过：typecheck / lint / format:check / test 全链路无错误`
 
 ### 4.2 功能验收清单
 
@@ -235,7 +235,7 @@
 | AC-04 | 失败回滚/编辑器恢复回归 | 用例 TC-ORD-07 | 现有回滚、marker 持久化和编辑器恢复保持不变 | `✅ 通过（TC-ORD-07；t07 失败回滚 e2e）` |
 | AC-05 | 父会话名称继承 | 用例 TC-NAME-01 ~ TC-NAME-06 | 已命名父会话创建子 `session_info`；未命名不创建；名称清理与手动重命名覆盖正确 | `✅ 通过（TC-NAME-01 ~ TC-NAME-06；f02 e2e 多代与重命名覆盖）` |
 | AC-06 | `handoff_summary` 渲染匹配 `write` | 用例 TC-RENDER-01 ~ TC-RENDER-09 | 折叠显示 10 行预览 + footer、展开显示全部、Markdown 规范化高亮、无转义 `\n`、成功结果隐藏、错误结果显示、不完整参数安全 | `✅ 通过（TC-RENDER-01 ~ TC-RENDER-09；真实 TUI 折叠/展开通过）` |
-| AC-07 | 现有行为无回归 | 全部单元和 e2e 测试套件 | provider mappings、阈值、触发、回滚、设置 UI、配置/prompt 加载和状态继承仍通过 | `⬜ 待验证` |
+| AC-07 | 现有行为无回归 | 全部单元和 e2e 测试套件 | provider mappings、阈值、触发、回滚、设置 UI、配置/prompt 加载和状态继承仍通过 | `✅ 通过（npm run check：19 文件 114 项均通过）` |
 | AC-08 | 文档同步 | 用例 TC-DOC-01 ~ TC-DOC-03 | 文档与实现一致，无过时占位符，语言与格式检查通过 | `✅ 通过（TC-DOC-01 ~ TC-DOC-03；docs.log 与 format:check）` |
 
 ### 4.3 人工验收场景
@@ -243,13 +243,13 @@
 | ID | 场景 | 步骤 | 预期结果 | 验收结果 |
 |---|---|---|---|---|
 | AC-MAN-01 | 真实 TUI `handoff_summary` 渲染 | 在真实 Pi TUI 中触发 handoff，观察 summary 工具行在展开前后的显示 | 行样式类似 `write` 工具：标题、空行、可读 Markdown 预览、行数 footer，展开显示完整文档；不出现转义参数字符串和 `Handoff summary recorded.` | `✅ 通过（真实 TUI tmux 折叠/展开捕获）` |
-| AC-MAN-02 | 真实 TUI 会话谱系与名称 | 在 Resume Session（Threaded）中检查已命名父会话 handoff 出的子会话；然后重命名子会话并再次触发 handoff | 子会话嵌套在父会话下；子会话显示继承名称；重命名后下一次 handoff 继承新名称；未命名父会话回退到 summary 第一行 | `⬜ 待验证` |
-| AC-MAN-03 | 携带缓存用户输入的真实 handoff | 触发带文本/图片缓存输入的用户输入 handoff；检查 Session Tree 和会话 JSONL | 初始 system 消息位于第一条；summary 和缓存输入按顺序紧随其后；首次模型请求按顺序包含全部内容 | `⬜ 待验证` |
+| AC-MAN-02 | 真实 TUI 会话谱系与名称 | 在 Resume Session（Threaded）中检查已命名父会话 handoff 出的子会话；然后重命名子会话并再次触发 handoff | 子会话嵌套在父会话下；子会话显示继承名称；重命名后下一次 handoff 继承新名称；未命名父会话回退到 summary 第一行 | `✅ 通过（f02 真实 tmux TUI：Resume Session Threaded 显示 Parent Named/Child Renamed 与 └─ 层级；多代/重命名/未命名回退 e2e 通过）` |
+| AC-MAN-03 | 携带缓存用户输入的真实 handoff | 触发带文本/图片缓存输入的用户输入 handoff；检查 Session Tree 和会话 JSONL | 初始 system 消息位于第一条；summary 和缓存输入按顺序紧随其后；首次模型请求按顺序包含全部内容 | `✅ 通过（f01 真实 RPC/JSONL 验证 N=2 文本+图片缓存输入顺序与首次请求）` |
 
 ### 4.4 总体验收结果
 
-- 总体状态：`⬜ 待验证`
-- 总体测试结果：`⬜ 待填写`
-- 总体验收结果：`⬜ 待填写`
-- 遗留问题：`⬜ 待填写`
-- 验收人/日期：`⬜ 待填写`
+- 总体状态：`✅ 已完成`
+- 总体测试结果：`✅ 通过（npm run check：19 个文件、114 项测试全部通过；93 单元 + 21 e2e；日志 .verify/records/T05/check.log、vitest-verbose.log）`
+- 总体验收结果：`✅ 通过（AC-01 ~ AC-08、AC-MAN-01 ~ AC-MAN-03 全部通过）`
+- 遗留问题：`无（缓存消息以 custom_message 持久化是已确认的 nextTurn 方案）`
+- 验收人/日期：`Pi Coding Agent / 2026-12-21`

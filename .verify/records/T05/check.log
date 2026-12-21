@@ -1,0 +1,31 @@
+
+> @chen_hu_hu/pi-handoff@1.0.0 check
+> npm run typecheck && npm run lint && npm run format:check && npm run test
+
+
+> @chen_hu_hu/pi-handoff@1.0.0 typecheck
+> tsc --noEmit
+
+
+> @chen_hu_hu/pi-handoff@1.0.0 lint
+> eslint .
+
+
+> @chen_hu_hu/pi-handoff@1.0.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> @chen_hu_hu/pi-handoff@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.12 /home/chen/project/mine/pi-handoff
+
+
+ Test Files  19 passed (19)
+      Tests  114 passed (114)
+   Start at  00:33:38
+   Duration  6.64s (transform 477ms, setup 0ms, import 7.39s, tests 21.83s, environment 2ms)
+
