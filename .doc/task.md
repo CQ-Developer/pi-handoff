@@ -1,0 +1,256 @@
+# 问题修复任务说明
+
+- 问题排查与决策：[bugfix.md](./bugfix.md)
+- 需求：[feature.md](./feature.md)
+- 设计：[design.md](./design.md)
+- Pi 源码参考：`~/project/github/pi`
+
+## 状态标记说明
+
+各任务状态、测试结果、验收结果和测试用例结果前均预留图标标记位。执行时按实际状态替换图标即可；未填写时统一使用 `⬜`。
+
+| 图标 | 含义 |
+|---|---|
+| `⬜` | 未开始 / 待填写 / 未运行 / 待验证 |
+| `🔄` | 进行中 / 执行中 |
+| `✅` | 已完成 / 已通过 / 已验收 |
+| `⚠️` | 部分通过 / 有问题 / 待确认 |
+| `❌` | 失败 / 阻塞 |
+| `➖` | 不适用 |
+
+## 0. 状态与结果
+
+本文件追踪全部任务的执行状态、测试结果和验收结果，实施和验证完成后回填实际结果。
+
+### 0.1 总体状态
+
+| 项目 | 内容 |
+|---|---|
+| 总体状态 | `⬜ 未开始` |
+| 总体测试结果 | `⬜ 待填写` |
+| 总体验收结果 | `⬜ 待填写` |
+| 备注 | `本任务说明包含 T01-T05；修复决策见 .doc/bugfix.md` |
+
+## 1. 目标与范围
+
+实现 `.doc/bugfix.md` 中记录的修复和决策：
+
+1. 修复新 handoff 会话在存在缓存用户消息（`N > 0`）时，初始 system 消息未位于 `summary_result` 和缓存用户消息之前的问题，同时保持 `N = 0` 行为不变。
+2. 父会话存在手动设置的 `session_info` 名称时，将该名称继承到新的 handoff 会话。
+3. 为 `handoff_summary` 增加自定义 TUI renderer，使其展示方式匹配内置 `write` 工具，而不是通用转义参数 fallback。
+4. 同步项目文档，并通过单元测试和真实环境端到端测试验证全部已有和新增行为。
+
+约束：
+
+- 不修改 Pi 本身，所有实现都在扩展内完成。
+- 不引入第三方运行时依赖；Pi host 包继续放在 `peerDependencies`。
+- 使用可擦除 TypeScript 语法和带 `.ts` 后缀的相对导入。
+- 源码和其余英文文档保持英文-only；`.doc/task.md` 与 `.doc/bugfix.md` 使用中文。
+- 保持现有 handoff 行为：阈值触发、summary 工具强制调用、provider mappings、失败回滚、缓存文本/图片恢复、设置 UI 和状态继承。
+- 真实环境测试启动真实 `pi` CLI 并连接本地 mock OpenAI-completions server，不调用真实模型；TUI 测试使用 tmux。
+- 不改变 `.doc/bugfix.md` §2 中多条 `[system]` 增量行为；这是 Pi 正常的 prompt/工具更新，无需修复。
+- `.doc/bugfix.md` §3 中的重复 `model_change` 观察不属于本次任务范围，除非后续单独决定。
+
+## 2. 任务列表
+
+### T01 修复新会话初始 system 消息顺序
+
+- 状态：`⬜ 未开始`
+- 依赖：无
+- 参考：`.doc/bugfix.md` §1
+- 工作项：
+  - 停止在 `ctx.newSession({ setup })` 的 `setup` 回调中通过 `sessionManager.appendMessage()` 直接追加 `summary_result` 和缓存用户消息。`setup` 不得在新的会话第一次 agent 运行之前持久化用户消息。
+  - `setup` 只负责非消息的 transfer 状态（`pi-handoff-transfer`，加上 T02 的可选 `session_info`，以及所选实现需要的内部待处理消息中转数据）。
+  - 确保第一次 agent 运行按以下精确顺序持久化消息：
+    - `N = 0`：`system` -> `summary_result`（user）。
+    - `N > 0`：`system` -> `summary_result`（user）-> 按提交顺序的全部缓存用户消息。
+  - 确保 `summary_result` 和全部缓存用户消息都包含在 `system` 之后的第一次模型请求中，中间没有 assistant 回复，也不产生单独的首次运行。
+  - 保留缓存消息的文本和图片内容、原始顺序和消息数量；不得重复或丢失消息。
+  - 保持排除扩展来源输入的缓存规则，并保留摘要失败或 `newSession` 取消时的现有回滚/编辑器恢复行为。
+  - 实施时推荐验证的机制：
+    - 在 `setup` 期间通过内部 handoff 状态载荷（或其他非 transcript 中继方式）将缓存消息传给新的扩展实例。
+    - 在 `withSession` 中通过发送 `summary_result` 触发第一次运行。
+    - 在新会话的第一个 `before_agent_start` 中，用 `pi.sendUserMessage(content, { deliverAs: "steer" })` 入队缓存用户消息，使 Pi 在首次请求前通过初始 steering 轮询把它们排在 `summary_result` 之后发出。
+    - 允许使用其他替代机制，但必须满足上述精确的持久化顺序、同一首次请求、内容保留以及不产生重复消息的要求。
+  - 按新的暂存行为替换或修订旧的 `buildNewSessionMessagePlan()` 契约及其单元测试；如果有助于测试，可保留用于新会话消息计划的纯函数。
+  - 仅在暂存缓存消息所需范围内更新 `NewSessionTransferInput` 和 controller 流程；不要回归 `parentSession`、transfer 状态或 `newSession` 取消处理。
+- 交付物：更新后的 `src/session-transfer.ts`、必要时更新 `src/handoff-controller.ts`、更新/新增单元测试，以及断言原始 JSONL 顺序的真实环境 e2e 回归测试。
+- 测试用例：见 `TC-ORD-01` ~ `TC-ORD-08`。
+- 测试结果：`⬜ 待填写`
+- 验收结果：`⬜ 待填写`
+
+### T02 将父会话名称继承到新的 handoff 会话
+
+- 状态：`⬜ 未开始`
+- 依赖：T01（同属新会话 transfer 流程）
+- 参考：`.doc/bugfix.md` §4
+- 工作项：
+  - 在 `ctx.newSession()` 之前通过 `pi.getSessionName()`（或 `ctx.sessionManager.getSessionName()`）捕获父会话名称，优先使用 `pi.getSessionName()`。
+  - 为 `NewSessionTransferInput` 增加可选的父会话/会话名称字段（例如 `parentSessionName?: string`）。
+  - 在 `completeTransferToNewSession()` 的 `setup(sessionManager)` 中，父会话名称存在且非空时调用 `sessionManager.appendSessionInfo(name)`。
+  - 父会话没有名称或名称 trim 后为空时，不追加 `session_info` 条目；子会话保留默认的 `firstMessage` 显示。
+  - 不要只在 `pi-handoff-transfer` 自定义条目的 data 中保存继承名称；持久化的 `session_info` 条目才是唯一数据来源。
+  - 验证多代 handoff 会持续继承名称，并验证后续手动重命名子会话会覆盖继承名称（最新的 `session_info` 条目生效）。
+  - 更新单元测试 fake 对 `pi.getSessionName()` 和 `SessionManager.appendSessionInfo()` 的支持，并增加父会话已命名场景的 e2e 覆盖。
+- 交付物：更新后的 `src/handoff-controller.ts`、`src/session-transfer.ts`、单元测试和 e2e 覆盖。
+- 测试用例：见 `TC-NAME-01` ~ `TC-NAME-06`。
+- 测试结果：`⬜ 待填写`
+- 验收结果：`⬜ 待填写`
+
+### T03 为 `handoff_summary` 增加 `write` 风格渲染
+
+- 状态：`⬜ 未开始`
+- 依赖：无
+- 参考：`.doc/bugfix.md` §5
+- 工作项：
+  - 在 `src/summary-tool.ts` 的 `createHandoffSummaryTool()` 中增加 `renderCall` 和 `renderResult`；保持现有工具名称、schema、`description`、`promptGuidelines`、`constrainedSampling`、回调和 `terminate: true` 行为不变。
+  - 保留默认带背景的 boxed shell（`renderShell` 不设置或为 `"default"`），与内置 `write` 工具一致。
+  - `renderCall` 布局：
+    - 加粗 `toolTitle` 标题行 `handoff_summary`（不伪造文件路径），后接空行和 summary 正文。
+    - 规范化显示文本：去除 `\r`、tab 替换为空格、裁剪末尾空行，并使用导出的 `highlightCode(..., "markdown")` 按 Markdown/高亮行渲染正文，而不是显示 JSON 转义的 `\n` 文本。
+    - 折叠状态（`!context.expanded`）显示前 10 行，与 `write` 的 `maxLines = 10` 一致。若还有剩余行，追加与 `write` 一致的 muted footer：
+      ```text
+      ... (N more lines, T total, <expand key hint>)
+      ```
+      使用 `context.keyHint("app.tools.expand", "to expand")`。
+    - 展开状态（`context.expanded`）显示全部 summary 行，不显示 footer。
+  - 安全处理流式/不完整参数（`args.summary` 可能缺失或不完整）：不抛错，随内容到达更新可读文本，并尽可能复用 `context.lastComponent`。非字符串的非法 `summary` 值不得导致 renderer 崩溃。
+  - `renderResult`：
+    - 成功时返回空组件（例如空的 `Container`），使通用文本 `Handoff summary recorded.` 不显示。
+    - 出错时使用 `theme.fg("error", ...)` 显示结果 content 中的错误文本，匹配 `write` 的错误结果渲染。
+  - 使用 `@earendil-works/pi-tui` 的 `Text`/`Container` 和 `@earendil-works/pi-coding-agent` 导出的 `highlightCode`；不要直接从包导入 `keyHint`，使用 render context helper。
+  - 如果有助于单元测试，可将格式化逻辑拆分为可测试的辅助函数。
+- 交付物：更新后的 `src/summary-tool.ts`、更新后的 `test/summary-tool.test.ts`，以及在可行时增加真实 TUI/e2e 渲染检查。
+- 测试用例：见 `TC-RENDER-01` ~ `TC-RENDER-09`。
+- 测试结果：`⬜ 待填写`
+- 验收结果：`⬜ 待填写`
+
+### T04 文档同步
+
+- 状态：`⬜ 未开始`
+- 依赖：T01、T02、T03
+- 工作项：
+  - 更新 `.doc/design.md`：
+    - 将旧的基于 `setup` 的用户消息注入描述替换为新的首次运行排序机制，覆盖 `N = 0` 和 `N > 0`；保持 `system -> summary_result -> 缓存用户消息` 顺序明确。
+    - 更新 `NewSessionTransferInput` 和 `completeTransferToNewSession` 文档，记录新的暂存流程和可选父会话名称。
+    - 记录 `session_info` 继承和 `write` 风格的 `handoff_summary` renderer。
+    - 保持文档中引用的实现符号与实际代码一致。
+  - 在 `.doc/feature.md` 中补充新会话行为或 TUI 渲染需要明确需求覆盖的部分（消息顺序保持不变；如合适，增加会话名称继承和可读 summary 工具展示）。
+  - 更新 `README.md`，在适用时说明继承会话名称行为和可见展示变化。
+  - 完成后按需更新 `.doc/bugfix.md` 状态措辞，使其不再声称修复尚未实施（保留排查历史）。
+  - 保持源码和其余英文文档英文-only，`.doc/task.md` 与 `.doc/bugfix.md` 为中文。
+- 交付物：同步后的 `.doc/design.md`、`.doc/feature.md`、`README.md`、`.doc/bugfix.md`。
+- 测试用例：见 `TC-DOC-01` ~ `TC-DOC-03`。
+- 测试结果：`⬜ 待填写`
+- 验收结果：`⬜ 待填写`
+
+### T05 全量验证与验收
+
+- 状态：`⬜ 未开始`
+- 依赖：T01、T02、T03、T04
+- 工作项：
+  - 运行 `npm run check`，确保 `typecheck`、`lint`、`format:check` 以及全部 Vitest 单元/e2e 测试通过。
+  - 执行真实环境验证：
+    - 携带缓存消息的用户输入触发 handoff，以及新会话原始 JSONL 消息顺序；
+    - 工具调用触发和手动 `/handoff` 的 `N = 0` 回归；
+    - 父会话已命名时的名称继承和未命名回退；
+    - `handoff_summary` 的 TUI 折叠/展开和成功/错误渲染；
+    - 现有失败回滚、编辑器恢复、provider 请求和设置 UI 回归。
+  - 回填本文档中的全部任务状态、测试结果、验收结果、测试用例结果和总体验收结果。
+  - 汇总任何遗留问题或风险；任何必需验证缺失时不得标记完成。
+- 交付物：回填完整的本文档记录和通过的检查结果。
+- 测试用例：第 3 节全部测试用例。
+- 测试结果：`⬜ 待填写`
+- 验收结果：`⬜ 待填写`
+
+## 3. 测试用例
+
+> 以下所有用例默认使用 Vitest 编写/执行，标注为命令或人工的除外。每行记录测试结果。
+
+### 3.1 新会话 system 消息顺序（TC-ORD）
+
+| ID | 场景与步骤 | 预期结果 | 测试方式 | 结果 |
+|---|---|---|---|---|
+| TC-ORD-01 | 单元：`completeTransferToNewSession` 且 `N = 0` | `setup` 只追加非消息 transfer 条目（不写用户消息）；`withSession` 以 `summary_result` 触发首次运行；持久化顺序为 `system` 后接 `summary_result` | `test/session-transfer.test.ts` | `⬜ 未运行` |
+| TC-ORD-02 | 单元：`completeTransferToNewSession` 且 `N = 2` 条缓存消息 | `setup` 不追加用户消息；新会话暂存保持 `summary_result`、缓存消息 1、缓存消息 2 的顺序；缓存内容被复制且不修改源数据 | `test/session-transfer.test.ts` | `⬜ 未运行` |
+| TC-ORD-03 | 真实 e2e：用户输入触发 handoff，缓存 `N = 1` 条输入 | 新会话 JSONL 消息条目顺序为 `system` -> `summary_result` -> 缓存输入 -> assistant；没有任何用户消息位于第一条 `system` 之前；第一次模型请求以 system 开头，随后按顺序包含 `summary_result` 和缓存输入 | 真实 `pi` JSON/RPC e2e | `⬜ 未运行` |
+| TC-ORD-04 | 真实 e2e：用户输入触发 handoff，缓存多条消息且包含图片 | 所有缓存消息按提交顺序出现在 `summary_result` 之后，且位于同一个首次模型请求中；文本和图片内容保持完整 | 真实 `pi` RPC e2e | `⬜ 未运行` |
+| TC-ORD-05 | 回归：工具调用触发或手动 `/handoff`，`N = 0` | 新会话 JSONL 顺序仍为 `system` -> `summary_result`；首次模型请求同时包含两者；没有额外用户消息注入 | 单元 + 真实 e2e | `⬜ 未运行` |
+| TC-ORD-06 | 原始 JSONL 完整性检查 | 新会话没有重复、缺失或占位用户消息；缓存消息作为 user 角色消息恰好各出现一次；transfer/name 自定义条目留在模型消息之外 | 真实 e2e JSONL 检查 | `⬜ 未运行` |
+| TC-ORD-07 | 失败/中止回归 | 摘要失败或 `newSession` 被取消仍会回滚旧会话树、追加 `pi-handoff-rollback`，并将缓存消息恢复到编辑器 | 现有及更新的单元/e2e 测试 | `⬜ 未运行` |
+| TC-ORD-08 | 扩展来源输入与单次首次运行 | 为暂存首次运行内部发送的消息不会再次进入用户缓存（忽略 `source: "extension"`）；新会话执行一次包含完整有序批次的初始模型请求，没有额外中间 assistant 回复 | 单元 + 真实 e2e | `⬜ 未运行` |
+
+### 3.2 父会话名称继承（TC-NAME）
+
+| ID | 场景与步骤 | 预期结果 | 测试方式 | 结果 |
+|---|---|---|---|---|
+| TC-NAME-01 | 单元：父会话有手动名称时执行新会话 transfer | `setup` 以父会话名称调用一次 `sessionManager.appendSessionInfo(name)`；transfer 自定义条目不需要携带该名称 | `test/session-transfer.test.ts` / `test/handoff-controller.test.ts` | `⬜ 未运行` |
+| TC-NAME-02 | 单元：父会话没有名称 | 不调用 `appendSessionInfo`；子会话没有 `session_info` 条目，回退显示 `firstMessage` | 单元测试 | `⬜ 未运行` |
+| TC-NAME-03 | 单元：controller 在 `newSession` 前捕获父会话名称 | `HandoffController` 在切换前读取 `pi.getSessionName()`（或对应的 session manager getter），并通过 `NewSessionTransferInput` 传递 | `test/handoff-controller.test.ts` | `⬜ 未运行` |
+| TC-NAME-04 | 真实 e2e：父会话已命名时 handoff | 新会话 JSONL 包含父会话名称的 `session_info` 条目；header 的 `parentSession` 仍指向旧会话；子会话显示继承名称，而不是 summary 第一行 | 真实 `pi` RPC/JSON e2e | `⬜ 未运行` |
+| TC-NAME-05 | 多次 handoff 与手动重命名覆盖 | 多次 handoff 持续继承名称；手动重命名子会话会添加更新的 `session_info`，在 Resume Session 中生效并被下一次 handoff 继承 | 单元 + e2e/TUI 检查 | `⬜ 未运行` |
+| TC-NAME-06 | 名称清理与空白处理 | 含换行/首尾空白的名称经 `appendSessionInfo` 清理；空白/未定义名称不会产生空 `session_info` 条目 | 单元测试 | `⬜ 未运行` |
+
+### 3.3 `handoff_summary` 的 `write` 风格渲染（TC-RENDER）
+
+| ID | 场景与步骤 | 预期结果 | 测试方式 | 结果 |
+|---|---|---|---|---|
+| TC-RENDER-01 | 折叠渲染 171 行 Markdown summary | `renderCall` 显示加粗 `handoff_summary` 标题、空行、前 10 行，以及 footer `... (161 more lines, 171 total, <expand key hint>)`；不出现字面量 `\n` 转义文本 | `test/summary-tool.test.ts` | `⬜ 未运行` |
+| TC-RENDER-02 | 展开渲染同一 summary | 显示全部 171 行且不出现截断 footer | 单元 renderer 测试 | `⬜ 未运行` |
+| TC-RENDER-03 | 不超过 10 行的 summary | 折叠状态显示全部行且不出现 footer | 单元 renderer 测试 | `⬜ 未运行` |
+| TC-RENDER-04 | 文本规范化 | 去除 `\r`、tab 转为空格、裁剪末尾空行，内部 Markdown 换行渲染为真实换行 | 单元 renderer 测试 | `⬜ 未运行` |
+| TC-RENDER-05 | Markdown 内容/高亮 | summary 正文通过 Markdown 高亮（`highlightCode(..., "markdown")`）渲染，保持可读的标题/段落结构 | 单元 renderer 测试 | `⬜ 未运行` |
+| TC-RENDER-06 | 不完整或非法参数 | 缺失/不完整的 `args.summary` 不抛错，并在内容到达时更新；非字符串 summary 显示安全的错误/空渲染 | 单元 renderer 测试 | `⬜ 未运行` |
+| TC-RENDER-07 | 成功结果渲染 | `renderResult` 返回空组件；不显示通用文本 `Handoff summary recorded.` | 单元 renderer 测试 + TUI 检查 | `⬜ 未运行` |
+| TC-RENDER-08 | 错误结果渲染 | 结果 content 中的错误文本以错误主题色显示；空 content 不会导致 renderer 崩溃 | 单元 renderer 测试 | `⬜ 未运行` |
+| TC-RENDER-09 | 组件生命周期与外壳 | 保留默认 boxed shell（`renderShell` 不为 `"self"`），安全复用 `context.lastComponent`，自定义 renderer 不改变 schema/执行行为 | 单元 renderer 测试 + 真实 TUI 捕获 | `⬜ 未运行` |
+
+### 3.4 文档与验证（TC-DOC）
+
+| ID | 场景与步骤 | 预期结果 | 测试方式 | 结果 |
+|---|---|---|---|---|
+| TC-DOC-01 | 检查 `.doc/design.md` | 设计文档包含更新后的符号/机制，没有过时的 `setup` 用户注入描述 | 人工审查 | `⬜ 未运行` |
+| TC-DOC-02 | 检查 `feature.md`、`design.md`、`README.md`、`bugfix.md` | 新排序、会话名称继承和 `write` 风格渲染在文档中保持一致；如更新了 bugfix 状态则准确反映实现情况 | 人工审查 | `⬜ 未运行` |
+| TC-DOC-03 | 语言与格式检查 | 除中文的 `.doc/task.md` 和 `.doc/bugfix.md` 外，其余 `.md`/`.ts`/配置文件不含中文字符，并通过 Prettier 检查 | 人工/rg 检查 + `npm run format:check` | `⬜ 未运行` |
+
+## 4. 验收标准
+
+### 4.1 自动化检查标准
+
+- 状态：`⬜ 待验证`
+- `npm run typecheck` 通过；
+- `npm run lint` 通过；
+- `npm run format:check` 通过；
+- `npm run test` 全部单元测试和真实环境 e2e 测试通过；
+- 没有未处理的编译错误、测试失败或格式问题。
+- 测试结果：`⬜ 待填写`
+- 验收结果：`⬜ 待填写`
+
+### 4.2 功能验收清单
+
+| ID | 验收项 | 验证方式 | 预期结果 | 验收结果 |
+|---|---|---|---|---|
+| AC-01 | `N > 0` 时新会话 system 消息位于第一条 | 用例 TC-ORD-02 ~ TC-ORD-04、TC-ORD-06 | 原始新会话 JSONL 和首次 provider 请求顺序为 `system -> summary_result -> 缓存用户消息` | `⬜ 待验证` |
+| AC-02 | `N = 0` 新会话回归 | 用例 TC-ORD-01、TC-ORD-05 | 顺序保持 `system -> summary_result`，无额外用户消息 | `⬜ 待验证` |
+| AC-03 | 缓存内容与同一次首次请求 | 用例 TC-ORD-02 ~ TC-ORD-04、TC-ORD-08 | 文本/图片顺序保留，全部消息位于同一次首次请求，无重复/丢失/误缓存扩展消息 | `⬜ 待验证` |
+| AC-04 | 失败回滚/编辑器恢复回归 | 用例 TC-ORD-07 | 现有回滚、marker 持久化和编辑器恢复保持不变 | `⬜ 待验证` |
+| AC-05 | 父会话名称继承 | 用例 TC-NAME-01 ~ TC-NAME-06 | 已命名父会话创建子 `session_info`；未命名不创建；名称清理与手动重命名覆盖正确 | `⬜ 待验证` |
+| AC-06 | `handoff_summary` 渲染匹配 `write` | 用例 TC-RENDER-01 ~ TC-RENDER-09 | 折叠显示 10 行预览 + footer、展开显示全部、Markdown 规范化高亮、无转义 `\n`、成功结果隐藏、错误结果显示、不完整参数安全 | `⬜ 待验证` |
+| AC-07 | 现有行为无回归 | 全部单元和 e2e 测试套件 | provider mappings、阈值、触发、回滚、设置 UI、配置/prompt 加载和状态继承仍通过 | `⬜ 待验证` |
+| AC-08 | 文档同步 | 用例 TC-DOC-01 ~ TC-DOC-03 | 文档与实现一致，无过时占位符，语言与格式检查通过 | `⬜ 待验证` |
+
+### 4.3 人工验收场景
+
+| ID | 场景 | 步骤 | 预期结果 | 验收结果 |
+|---|---|---|---|---|
+| AC-MAN-01 | 真实 TUI `handoff_summary` 渲染 | 在真实 Pi TUI 中触发 handoff，观察 summary 工具行在展开前后的显示 | 行样式类似 `write` 工具：标题、空行、可读 Markdown 预览、行数 footer，展开显示完整文档；不出现转义参数字符串和 `Handoff summary recorded.` | `⬜ 待验证` |
+| AC-MAN-02 | 真实 TUI 会话谱系与名称 | 在 Resume Session（Threaded）中检查已命名父会话 handoff 出的子会话；然后重命名子会话并再次触发 handoff | 子会话嵌套在父会话下；子会话显示继承名称；重命名后下一次 handoff 继承新名称；未命名父会话回退到 summary 第一行 | `⬜ 待验证` |
+| AC-MAN-03 | 携带缓存用户输入的真实 handoff | 触发带文本/图片缓存输入的用户输入 handoff；检查 Session Tree 和会话 JSONL | 初始 system 消息位于第一条；summary 和缓存输入按顺序紧随其后；首次模型请求按顺序包含全部内容 | `⬜ 待验证` |
+
+### 4.4 总体验收结果
+
+- 总体状态：`⬜ 待验证`
+- 总体测试结果：`⬜ 待填写`
+- 总体验收结果：`⬜ 待填写`
+- 遗留问题：`⬜ 待填写`
+- 验收人/日期：`⬜ 待填写`

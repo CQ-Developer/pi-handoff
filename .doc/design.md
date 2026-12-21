@@ -231,7 +231,6 @@ pi-handoff/
     ├── session-transfer.test.ts
     ├── index.test.ts
     ├── engineering.test.ts
-    ├── docs.test.ts
     └── e2e/                  # real Pi CLI + local mock model server + tmux TUI tests
 ```
 
