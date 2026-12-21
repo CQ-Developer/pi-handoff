@@ -99,7 +99,7 @@
 
 ### T03 为 `handoff_summary` 增加 `write` 风格渲染
 
-- 状态：`⬜ 未开始`
+- 状态：`✅ 已完成`
 - 依赖：无
 - 参考：`.doc/bugfix.md` §5
 - 工作项：
@@ -122,8 +122,8 @@
   - 如果有助于单元测试，可将格式化逻辑拆分为可测试的辅助函数。
 - 交付物：更新后的 `src/summary-tool.ts`、更新后的 `test/summary-tool.test.ts`，以及在可行时增加真实 TUI/e2e 渲染检查。
 - 测试用例：见 `TC-RENDER-01` ~ `TC-RENDER-09`。
-- 测试结果：`⬜ 待填写`
-- 验收结果：`⬜ 待填写`
+- 测试结果：`✅ 通过：单元测试 8 个文件 89 项通过（含新增 renderer 用例 TC-RENDER-01 ~ TC-RENDER-09）；e2e test/e2e/t03-summary-tool.e2e.test.ts 2 项通过（含真实 TUI 折叠/展开渲染捕获）；日志见 .verify/records/T03/unit.log、e2e.log`
+- 验收结果：`✅ 通过：保留默认 boxed shell；折叠显示前 10 行和 write 风格 footer；展开显示全部 171 行；Markdown 高亮、文本规范化、异常参数安全、成功结果隐藏、错误结果红色显示均符合要求`
 
 ### T04 文档同步
 
@@ -195,15 +195,15 @@
 
 | ID | 场景与步骤 | 预期结果 | 测试方式 | 结果 |
 |---|---|---|---|---|
-| TC-RENDER-01 | 折叠渲染 171 行 Markdown summary | `renderCall` 显示加粗 `handoff_summary` 标题、空行、前 10 行，以及 footer `... (161 more lines, 171 total, <expand key hint>)`；不出现字面量 `\n` 转义文本 | `test/summary-tool.test.ts` | `⬜ 未运行` |
-| TC-RENDER-02 | 展开渲染同一 summary | 显示全部 171 行且不出现截断 footer | 单元 renderer 测试 | `⬜ 未运行` |
-| TC-RENDER-03 | 不超过 10 行的 summary | 折叠状态显示全部行且不出现 footer | 单元 renderer 测试 | `⬜ 未运行` |
-| TC-RENDER-04 | 文本规范化 | 去除 `\r`、tab 转为空格、裁剪末尾空行，内部 Markdown 换行渲染为真实换行 | 单元 renderer 测试 | `⬜ 未运行` |
-| TC-RENDER-05 | Markdown 内容/高亮 | summary 正文通过 Markdown 高亮（`highlightCode(..., "markdown")`）渲染，保持可读的标题/段落结构 | 单元 renderer 测试 | `⬜ 未运行` |
-| TC-RENDER-06 | 不完整或非法参数 | 缺失/不完整的 `args.summary` 不抛错，并在内容到达时更新；非字符串 summary 显示安全的错误/空渲染 | 单元 renderer 测试 | `⬜ 未运行` |
-| TC-RENDER-07 | 成功结果渲染 | `renderResult` 返回空组件；不显示通用文本 `Handoff summary recorded.` | 单元 renderer 测试 + TUI 检查 | `⬜ 未运行` |
-| TC-RENDER-08 | 错误结果渲染 | 结果 content 中的错误文本以错误主题色显示；空 content 不会导致 renderer 崩溃 | 单元 renderer 测试 | `⬜ 未运行` |
-| TC-RENDER-09 | 组件生命周期与外壳 | 保留默认 boxed shell（`renderShell` 不为 `"self"`），安全复用 `context.lastComponent`，自定义 renderer 不改变 schema/执行行为 | 单元 renderer 测试 + 真实 TUI 捕获 | `⬜ 未运行` |
+| TC-RENDER-01 | 折叠渲染 171 行 Markdown summary | `renderCall` 显示加粗 `handoff_summary` 标题、空行、前 10 行，以及 footer `... (161 more lines, 171 total, <expand key hint>)`；不出现字面量 `\n` 转义文本 | `test/summary-tool.test.ts` | `✅ 通过` |
+| TC-RENDER-02 | 展开渲染同一 summary | 显示全部 171 行且不出现截断 footer | 单元 renderer 测试 | `✅ 通过` |
+| TC-RENDER-03 | 不超过 10 行的 summary | 折叠状态显示全部行且不出现 footer | 单元 renderer 测试 | `✅ 通过` |
+| TC-RENDER-04 | 文本规范化 | 去除 `\r`、tab 转为空格、裁剪末尾空行，内部 Markdown 换行渲染为真实换行 | 单元 renderer 测试 | `✅ 通过` |
+| TC-RENDER-05 | Markdown 内容/高亮 | summary 正文通过 Markdown 高亮（`highlightCode(..., "markdown")`）渲染，保持可读的标题/段落结构 | 单元 renderer 测试 | `✅ 通过` |
+| TC-RENDER-06 | 不完整或非法参数 | 缺失/不完整的 `args.summary` 不抛错，并在内容到达时更新；非字符串 summary 显示安全的错误/空渲染 | 单元 renderer 测试 | `✅ 通过` |
+| TC-RENDER-07 | 成功结果渲染 | `renderResult` 返回空组件；不显示通用文本 `Handoff summary recorded.` | 单元 renderer 测试 + TUI 检查 | `✅ 通过` |
+| TC-RENDER-08 | 错误结果渲染 | 结果 content 中的错误文本以错误主题色显示；空 content 不会导致 renderer 崩溃 | 单元 renderer 测试 | `✅ 通过` |
+| TC-RENDER-09 | 组件生命周期与外壳 | 保留默认 boxed shell（`renderShell` 不为 `"self"`），安全复用 `context.lastComponent`，自定义 renderer 不改变 schema/执行行为 | 单元 renderer 测试 + 真实 TUI 捕获 | `✅ 通过` |
 
 ### 3.4 文档与验证（TC-DOC）
 
@@ -235,7 +235,7 @@
 | AC-03 | 缓存内容与同一次首次请求 | 用例 TC-ORD-02 ~ TC-ORD-04、TC-ORD-08 | 文本/图片顺序保留，全部消息位于同一次首次请求，无重复/丢失/误缓存扩展消息 | `⬜ 待验证` |
 | AC-04 | 失败回滚/编辑器恢复回归 | 用例 TC-ORD-07 | 现有回滚、marker 持久化和编辑器恢复保持不变 | `⬜ 待验证` |
 | AC-05 | 父会话名称继承 | 用例 TC-NAME-01 ~ TC-NAME-06 | 已命名父会话创建子 `session_info`；未命名不创建；名称清理与手动重命名覆盖正确 | `⬜ 待验证` |
-| AC-06 | `handoff_summary` 渲染匹配 `write` | 用例 TC-RENDER-01 ~ TC-RENDER-09 | 折叠显示 10 行预览 + footer、展开显示全部、Markdown 规范化高亮、无转义 `\n`、成功结果隐藏、错误结果显示、不完整参数安全 | `⬜ 待验证` |
+| AC-06 | `handoff_summary` 渲染匹配 `write` | 用例 TC-RENDER-01 ~ TC-RENDER-09 | 折叠显示 10 行预览 + footer、展开显示全部、Markdown 规范化高亮、无转义 `\n`、成功结果隐藏、错误结果显示、不完整参数安全 | `✅ 通过（TC-RENDER-01 ~ TC-RENDER-09；真实 TUI 折叠/展开通过）` |
 | AC-07 | 现有行为无回归 | 全部单元和 e2e 测试套件 | provider mappings、阈值、触发、回滚、设置 UI、配置/prompt 加载和状态继承仍通过 | `⬜ 待验证` |
 | AC-08 | 文档同步 | 用例 TC-DOC-01 ~ TC-DOC-03 | 文档与实现一致，无过时占位符，语言与格式检查通过 | `⬜ 待验证` |
 
@@ -243,7 +243,7 @@
 
 | ID | 场景 | 步骤 | 预期结果 | 验收结果 |
 |---|---|---|---|---|
-| AC-MAN-01 | 真实 TUI `handoff_summary` 渲染 | 在真实 Pi TUI 中触发 handoff，观察 summary 工具行在展开前后的显示 | 行样式类似 `write` 工具：标题、空行、可读 Markdown 预览、行数 footer，展开显示完整文档；不出现转义参数字符串和 `Handoff summary recorded.` | `⬜ 待验证` |
+| AC-MAN-01 | 真实 TUI `handoff_summary` 渲染 | 在真实 Pi TUI 中触发 handoff，观察 summary 工具行在展开前后的显示 | 行样式类似 `write` 工具：标题、空行、可读 Markdown 预览、行数 footer，展开显示完整文档；不出现转义参数字符串和 `Handoff summary recorded.` | `✅ 通过（真实 TUI tmux 折叠/展开捕获）` |
 | AC-MAN-02 | 真实 TUI 会话谱系与名称 | 在 Resume Session（Threaded）中检查已命名父会话 handoff 出的子会话；然后重命名子会话并再次触发 handoff | 子会话嵌套在父会话下；子会话显示继承名称；重命名后下一次 handoff 继承新名称；未命名父会话回退到 summary 第一行 | `⬜ 待验证` |
 | AC-MAN-03 | 携带缓存用户输入的真实 handoff | 触发带文本/图片缓存输入的用户输入 handoff；检查 Session Tree 和会话 JSONL | 初始 system 消息位于第一条；summary 和缓存输入按顺序紧随其后；首次模型请求按顺序包含全部内容 | `⬜ 待验证` |
 
