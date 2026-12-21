@@ -62,6 +62,7 @@ Requirements are in [`feature.md`](./feature.md). This document records the arch
 - `ctx.newSession()` is only available on `ExtensionCommandContext`; the `ctx` passed to event handlers does not have it. Automatic triggering must enter a command context through an internal command or similar mechanism.
 - `ctx.newSession({ parentSession, setup, withSession })` creates a new runtime first, then runs `setup(sessionManager)`, then provides the replacement session context through `withSession(ctx)`; `teardownCurrent` aborts current session activity.
 - The new session runtime is created before `setup`; the empty session initializes model, thinking level, and tools from settings/startup args. `session_start` fires when the new session binds extensions (after `setup`).
+- Pi persists the initial system prompt/tool message during the first agent run, so user messages appended in `setup` would be persisted before it. After switching, `sendUserMessage` starts a run immediately, while `sendMessage(..., { deliverAs: "nextTurn" })` stages custom messages without starting a run; Pi queues them into the first request after the triggering user message when `sendUserMessage` is called. Pi's default `steeringMode: "one-at-a-time"` only drains one steering message before the first request, so staging multiple cached inputs relies on the `nextTurn` queue rather than steering.
 - `/reload` / `ctx.reload()` requires that no streaming output or compaction is active: it triggers `session_shutdown` (`reason: "reload"`), invalidates the old extension runtime, reloads settings and resources (clears the extension cache, re-imports extension modules, and calls factories), and finally triggers `session_start` with `reason: "reload"`.
 - Session creation, resume, fork, and other replacements also reload/rebind extensions and trigger the corresponding `session_start` (`new` / `resume` / `fork`).
 
@@ -84,7 +85,7 @@ Requirements are in [`feature.md`](./feature.md). This document records the arch
 
 - `src/index.ts`: extension factory that creates `HandoffController`, registers the always-active `handoff_summary` tool, 7 event handlers (`session_start`, `session_shutdown`, `input`, `tool_call`, `message_end`, `before_provider_request`, `agent_settled`), and `/handoff` and `/handoff-settings` commands; on settings save it writes the file first and then updates in-memory config.
 - `src/config.ts`: reads/validates `handoff.json` per Pi directory conventions, reads prompts by priority, clamps threshold, and atomically writes config; independent of the event system.
-- `src/summary-tool.ts`: defines the always-active `handoff_summary` tool; on execute it invokes the summary callback and returns `terminate: true`.
+- `src/summary-tool.ts`: defines the always-active `handoff_summary` tool; on execute it invokes the summary callback and returns `terminate: true`; provides `write`-style `renderCall`/`renderResult` TUI rendering.
 - `src/providers.ts`: pure-function mapping for `before_provider_request` that rewrites forced tool-call fields per built-in chat API.
 - `src/handoff-controller.ts`: maintains the `idle → summaryPending → summarizing → finalizing` state machine and coordinates threshold checks, input caching, event handling, internal command dispatch, successful transfer, and failure rollback.
 - `src/session-transfer.ts`: captures/restores cross-session state, builds and executes `newSession` transfer, and handles session-tree rollback and editor restoration on failure.
@@ -103,6 +104,7 @@ Requirements are in [`feature.md`](./feature.md). This document records the arch
 - Success condition: the summary request completes normally and the model calls `handoff_summary`; tool arguments are validated by Pi against the schema. The tool executes successfully and returns `terminate: true`, producing no follow-up model request. Missing tool call, run error/abort, or truncation by output length is treated as failure.
 - Request parameter mappings that drive the model to call `handoff_summary` are in 1.2.3; only Pi's built-in chat APIs are handled, and unrecognized custom APIs are not considered.
 - No temporary `context` injection or `message_end` content clearing; because TUI displays tool calls/results in real time during summarization, normal display is preserved.
+- `handoff_summary` TUI rendering matches the built-in `write` tool: default boxed shell; `renderCall` shows a bold `handoff_summary` title, blank line, normalized Markdown-highlighted summary body (`highlightCode(..., "markdown")`), first 10 lines collapsed with muted `... (N more lines, T total, <expand key hint>)` footer using `context.keyHint("app.tools.expand", "to expand")`, and all lines when expanded; `renderResult` returns an empty component on success and renders error text in the error theme color on failure. Partial/invalid arguments render safely and compatible components are reused via `context.lastComponent`.
 
 #### Confirmed: Rollback Cleanup Through the Session Tree on Failure/Abort
 
@@ -139,21 +141,22 @@ Requirements are in [`feature.md`](./feature.md). This document records the arch
 
 #### Confirmed: New-Session Message Injection and State Inheritance
 
-- Before switching, capture old-session state: current model provider/id, current thinking level, currently active non-MCP tool list (excluding `mcp__*`, MCP resource tools, and the extension's permanent `handoff_summary`), and old session file path (as `parentSession`).
+- Before switching, capture old-session state: current model provider/id, current thinking level, currently active non-MCP tool list (excluding `mcp__*`, MCP resource tools, and the extension's permanent `handoff_summary`), old session file path (as `parentSession`), and the parent session display name via `pi.getSessionName()`.
 - Call `ctx.newSession({ parentSession: oldSessionFile, setup, withSession })`.
 - In `setup(sessionManager)`:
-  - Append a custom entry (for example `pi-handoff-transfer`) carrying the model, thinking level, and non-MCP tool list to inherit;
-  - If cached user message count N > 0: append `summary_result` as the first user message, then append the first N-1 cached messages in order (preserving text and images); leave the last cached message for `withSession` to send;
-  - If N = 0: append no user messages; `withSession` sends `summary_result`.
-- When a new extension instance detects this custom entry in `session_start` with `reason === "new"`, restore state:
+  - Append a custom entry `pi-handoff-transfer` carrying the model, thinking level, and non-MCP tool list to inherit;
+  - If the captured parent session name is non-empty after trimming, append `session_manager.appendSessionInfo(name)` so the child inherits the name; do not append `session_info` for an unnamed parent and do not store the name only inside the transfer entry;
+  - Do not append user messages in `setup`; the initial system message must be persisted before any user message.
+- When a new extension instance detects the `pi-handoff-transfer` entry in `session_start` with `reason === "new"`, restore state:
   - Find the model through the model registry and call `await pi.setModel(model)`;
   - Call `pi.setThinkingLevel(level)` to restore the old thinking level;
   - Call `pi.setActiveTools([...nonMcpTools, "handoff_summary"])` to restore non-MCP user tool selection while keeping `handoff_summary` permanently active.
   - Restore only on the new session's first `session_start`, avoiding overwriting new user settings on later `/reload` or resumed sessions.
 - MCP tools are not recorded: exclude `mcp__*` tools and MCP resource tools (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`); in the new session the MCP extension connects configured servers automatically and restores tool exposure. If a MCP tool was manually disabled in the old session, the new session does not inherit that disabled state; declarations loaded via `tool_search` are not carried to the new session either.
 - In `withSession(replacedCtx)`:
-  - N = 0: call `replacedCtx.sendUserMessage(summary_result)`, making `summary_result` the new session's first user message and triggering the model run;
-  - N > 0: call `replacedCtx.sendUserMessage(last cached message)` to trigger the initial request; `summary_result` and the first N-1 cached messages appended in `setup` are sent together with the last message in that same initial request.
+  - Stage every cached message first with `replacedCtx.sendMessage({ customType: "pi-handoff-cached-user", content, display: true }, { deliverAs: "nextTurn" })` in submission order (cloning text/image blocks); this does not start a run.
+  - Then call `replacedCtx.sendUserMessage(summary_result)` once to start the only first run. Pi emits and persists `system` first, then `summary_result` as a real user message, then each cached message as a `custom_message` entry; `convertToLlm()` turns each custom message into a user-role model message, so the first model request contains `system -> summary_result -> all cached messages in order`.
+  - N = 0 follows the same path without staged custom messages; `summary_result` alone triggers the run.
 
 #### Confirmed: Config, Prompt, and `/handoff-settings` Screen
 
@@ -285,6 +288,9 @@ const HANDOFF_SUMMARY_TOOL_NAME = "handoff_summary";
 function createHandoffSummaryTool(
   onSummary: (summary: string) => void
 ): ToolDefinition;
+
+function formatHandoffSummaryCall(args: unknown, options: HandoffSummaryRenderOptions, theme: Theme): string;
+function formatHandoffSummaryResult(result: { content: Array<{ type: string; text?: string }> }, isError: boolean, theme: Theme): string | undefined;
 ```
 
 - Tool name `handoff_summary`, permanently active (does not set `defaultActive: false` at registration).
@@ -292,6 +298,7 @@ function createHandoffSummaryTool(
 - `description` describes its purpose normally; `promptGuidelines` states "do not call on your own; only call when explicitly selected by `tool_choice`".
 - `constrainedSampling: { type: "json_schema", strict: "prefer" }`; `promptSnippet` is not set.
 - `execute(toolCallId, params)`: Pi has validated params against the schema; call `onSummary(params.summary)` and return a minimal confirmation result (`content` confirmation text, `details: {}`, `terminate: true`).
+- `renderCall`/`renderResult` follow the built-in `write` renderer layout and behavior described in Section 1.4 (default boxed shell, Markdown highlighting via `highlightCode`, collapsed 10-line preview with expandable footer, hidden success result, visible error result, safe handling of partial/invalid args, `Text`/`Container` reuse).
 - `index.ts` calls `pi.registerTool(createHandoffSummaryTool((summary) => controller.onSummaryCaptured(summary)))` during extension load.
 
 ### 4.3 `providers.ts`
@@ -359,9 +366,17 @@ interface CachedUserMessage {
 
 interface NewSessionTransferInput {
   parentSession?: string;
+  parentSessionName?: string;
   summaryResult: string;
   cachedMessages: CachedUserMessage[];
   transferState: TransferState;
+}
+
+const CACHED_USER_MESSAGE_TYPE = "pi-handoff-cached-user";
+
+interface NewSessionMessagePlan {
+  kickoffMessage: string;
+  nextTurnMessages: CachedUserMessage[];
 }
 
 function captureTransferState(pi: ExtensionAPI, ctx: ExtensionContext): TransferState;
@@ -383,8 +398,8 @@ function rollbackFailedSummary(
 
 - `captureTransferState`: captures the old session's current model `provider/id`, current thinking level (`pi.getThinkingLevel()`), and active tool list (filtering out `mcp__*`, MCP resource tools, and `handoff_summary`).
 - `restoreTransferState`: on a new extension instance's `session_start` with `reason === "new"` (the optional `reason` parameter lets callers guard; omitting it performs restoration), reads the `pi-handoff-transfer` custom entry, finds the model, then restores model, thinking level, and `[...tools, "handoff_summary"]`; if the model is missing or restoration fails, it does not overwrite defaults and continues restoring thinking level and tools.
-- `completeTransferToNewSession`: calls `ctx.newSession({ parentSession, setup, withSession })`; `setup` appends the `pi-handoff-transfer` custom entry; with N > 0 cached messages, appends `summary_result` and the first N-1 cached messages, and `withSession` sends the last cached message; with N = 0, `withSession` sends `summary_result`; returns `{ cancelled }`.
-- `rollbackFailedSummary`: waits for idle, calls `ctx.navigateTree(preSummaryLeafId, { summarize: false })`, appends a `custom` marker entry to persist the leaf, joins cached text with `\n\n` before existing editor text, writes real `ImageContent` to temp files, and inserts paths at matching positions.
+- `completeTransferToNewSession`: calls `ctx.newSession({ parentSession, setup, withSession })`; `setup` appends the `pi-handoff-transfer` custom entry and, when `parentSessionName` is non-empty after trimming, appends `session_manager.appendSessionInfo(parentSessionName)` with no user messages; `withSession` stages each cached message via `replacedCtx.sendMessage({ customType: CACHED_USER_MESSAGE_TYPE, content, display: true }, { deliverAs: "nextTurn" })` in order and then calls `replacedCtx.sendUserMessage(summary_result)`; returns `{ cancelled }`.
+- `buildNewSessionMessagePlan(summaryResult, cachedMessages)` returns `{ kickoffMessage: summaryResult, nextTurnMessages }` with cloned cached content; `rollbackFailedSummary` waits for idle, calls `ctx.navigateTree(preSummaryLeafId, { summarize: false })`, appends a `custom` marker entry to persist the leaf, joins cached text with `\n\n` before existing editor text, writes real `ImageContent` to temp files, and inserts paths at matching positions.
 - Pure logic for filtering inherited tools, building the new-session message sequence, and formatting rollback text is split into independently testable functions: `filterTransferableTools`, `buildNewSessionMessagePlan`, `formatRollbackText`; `restoreCachedMessagesToEditor` restores editor content for failure rollback and when `preSummaryLeafId` is missing.
 
 ### 4.6 `settings-ui.ts`

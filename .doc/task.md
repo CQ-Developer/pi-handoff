@@ -126,7 +126,7 @@
 
 ### T04 文档同步
 
-- 状态：`⬜ 未开始`
+- 状态：`✅ 已完成`
 - 依赖：T01、T02、T03
 - 工作项：
   - 更新 `.doc/design.md`：
@@ -140,8 +140,8 @@
   - 保持源码和其余英文文档英文-only，`.doc/task.md` 与 `.doc/bugfix.md` 为中文。
 - 交付物：同步后的 `.doc/design.md`、`.doc/feature.md`、`README.md`、`.doc/bugfix.md`。
 - 测试用例：见 `TC-DOC-01` ~ `TC-DOC-03`。
-- 测试结果：`⬜ 待填写`
-- 验收结果：`⬜ 待填写`
+- 测试结果：`✅ 通过：单元测试 8 个文件 93 项通过；文档格式/语言/一致性检查通过，日志见 .verify/records/T04/unit.log、docs.log`
+- 验收结果：`✅ 通过：design/feature/README 已同步新的 nextTurn 暂存、system 顺序、父会话名称继承和 write 风格 renderer；bugfix 状态已更新为已实施；除 task.md/bugfix.md 外无中文字符，Prettier 检查通过`
 
 ### T05 全量验证与验收
 
@@ -208,9 +208,9 @@
 
 | ID | 场景与步骤 | 预期结果 | 测试方式 | 结果 |
 |---|---|---|---|---|
-| TC-DOC-01 | 检查 `.doc/design.md` | 设计文档包含更新后的符号/机制，没有过时的 `setup` 用户注入描述 | 人工审查 | `⬜ 未运行` |
-| TC-DOC-02 | 检查 `feature.md`、`design.md`、`README.md`、`bugfix.md` | 新排序、会话名称继承和 `write` 风格渲染在文档中保持一致；如更新了 bugfix 状态则准确反映实现情况 | 人工审查 | `⬜ 未运行` |
-| TC-DOC-03 | 语言与格式检查 | 除中文的 `.doc/task.md` 和 `.doc/bugfix.md` 外，其余 `.md`/`.ts`/配置文件不含中文字符，并通过 Prettier 检查 | 人工/rg 检查 + `npm run format:check` | `⬜ 未运行` |
+| TC-DOC-01 | 检查 `.doc/design.md` | 设计文档包含更新后的符号/机制，没有过时的 `setup` 用户注入描述 | 人工审查 | `✅ 通过` |
+| TC-DOC-02 | 检查 `feature.md`、`design.md`、`README.md`、`bugfix.md` | 新排序、会话名称继承和 `write` 风格渲染在文档中保持一致；如更新了 bugfix 状态则准确反映实现情况 | 人工审查 | `✅ 通过` |
+| TC-DOC-03 | 语言与格式检查 | 除中文的 `.doc/task.md` 和 `.doc/bugfix.md` 外，其余 `.md`/`.ts`/配置文件不含中文字符，并通过 Prettier 检查 | 人工/rg 检查 + `npm run format:check` | `✅ 通过` |
 
 ## 4. 验收标准
 
@@ -236,7 +236,7 @@
 | AC-05 | 父会话名称继承 | 用例 TC-NAME-01 ~ TC-NAME-06 | 已命名父会话创建子 `session_info`；未命名不创建；名称清理与手动重命名覆盖正确 | `✅ 通过（TC-NAME-01 ~ TC-NAME-06；f02 e2e 多代与重命名覆盖）` |
 | AC-06 | `handoff_summary` 渲染匹配 `write` | 用例 TC-RENDER-01 ~ TC-RENDER-09 | 折叠显示 10 行预览 + footer、展开显示全部、Markdown 规范化高亮、无转义 `\n`、成功结果隐藏、错误结果显示、不完整参数安全 | `✅ 通过（TC-RENDER-01 ~ TC-RENDER-09；真实 TUI 折叠/展开通过）` |
 | AC-07 | 现有行为无回归 | 全部单元和 e2e 测试套件 | provider mappings、阈值、触发、回滚、设置 UI、配置/prompt 加载和状态继承仍通过 | `⬜ 待验证` |
-| AC-08 | 文档同步 | 用例 TC-DOC-01 ~ TC-DOC-03 | 文档与实现一致，无过时占位符，语言与格式检查通过 | `⬜ 待验证` |
+| AC-08 | 文档同步 | 用例 TC-DOC-01 ~ TC-DOC-03 | 文档与实现一致，无过时占位符，语言与格式检查通过 | `✅ 通过（TC-DOC-01 ~ TC-DOC-03；docs.log 与 format:check）` |
 
 ### 4.3 人工验收场景
 

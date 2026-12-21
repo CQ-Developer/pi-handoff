@@ -57,7 +57,7 @@ The default config is `{"auto":true,"threshold":0.9}`, which triggers at 90% con
 - When a tool call is requested: if the threshold is reached, the tool runs normally and `summary_prompt` is queued through steering as the last user message.
 - When user input arrives: if the threshold is reached, the input is cached; summarization runs first, then the cached input is sent in the new session together with `summary_result`.
 
-User input received during summarization is cached in order (text and images preserved) and never enters the old session. On success, a new session is created with `summary_result` as its first message, followed by cached user messages; the new session inherits the old session's model, thinking level, and non-MCP tool selection. If summarization fails or new-session creation is cancelled, the session tree rolls back to the pre-summary branch, a rollback marker is appended, and cached user messages are restored to the editor.
+User input received during summarization is cached in order (text and images preserved) and never enters the old session. On success, a new session is created with the initial system message first, followed by `summary_result` and all cached user messages; cached messages are staged with `deliverAs: "nextTurn"` as `pi-handoff-cached-user` custom messages (persisted as `custom_message` entries and sent to the model as user-role messages) so they all enter the first model request in order. The new session inherits the old session's model, thinking level, non-MCP tool selection, and parent session name when the parent was named. If summarization fails or new-session creation is cancelled, the session tree rolls back to the pre-summary branch, a rollback marker is appended, and cached user messages are restored to the editor.
 
 ## Configuration and Summary Prompt
 
@@ -76,6 +76,7 @@ Config and prompt are read when the extension loads or the session initializes. 
 ## How It Works and Limitations
 
 - The `handoff_summary` tool stays permanently active, and summary requests are forced to call it through `before_provider_request`. Only Pi's built-in chat APIs are supported; request payloads are left unchanged for `pi-virtual` and unknown custom APIs.
+- `handoff_summary` is rendered like the built-in `write` tool: a Markdown-highlighted preview of the first 10 lines with an expandable line-count footer, full document when expanded, and no success confirmation text; errors are shown in red.
 - Summarization succeeds only when the request completes normally and `handoff_summary` is called successfully; missing tool calls, errors, aborts, and truncation all trigger failure rollback.
 - Pi itself is not modified and there are no third-party runtime dependencies; Pi host packages are declared in `peerDependencies`.
 

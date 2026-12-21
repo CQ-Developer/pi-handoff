@@ -15,7 +15,7 @@ Terminology:
 
 - The extension is implemented as an independent extension without modifying Pi itself.
 - Pi's automatic compaction must be disabled when installing the extension (`compaction.enabled: false`). The extension does not detect, modify, or override whether the user later re-enables automatic compaction.
-- The new session inherits the old session's current model, thinking level, and tool selection.
+- The new session inherits the old session's current model, thinking level, and tool selection, and inherits the parent session's display name when the parent has a `session_info` name.
 - No extra continuation instruction is appended to the new session; the requirement to continue unfinished work is included in `summary_prompt` and written into `summary_result` by the model.
 - The `auto` setting only controls automatic triggering; manual `/handoff` remains available when `auto: false`.
 - Core handoff logic is not limited by run mode and triggers from the same events in Pi's TUI, RPC, print, and json modes; non-TUI modes show no additional prompts.
@@ -25,9 +25,9 @@ Terminology:
 
 1. When context reaches the threshold and handoff is triggered, `summary_prompt` is sent to the model as a user message, asking it to summarize the full current session.
 2. Once `summary_result` is obtained, a new session is started.
-3. In the new session, `summary_result` is sent to the model as the first user message.
+3. In the new session, the initial system prompt/tool message is persisted first, followed by `summary_result` as a real user message.
    - When triggered by a tool call: the new session messages are the system prompt and `summary_result`.
-   - When triggered by user input: the new session messages are the system prompt, `summary_result`, and cached user messages in order; all are sent together in the first model request.
+   - When triggered by user input: the new session messages are the system prompt, `summary_result`, and cached user messages in order; all are sent together in the first model request. Cached messages are staged through `sendMessage(..., { deliverAs: "nextTurn" })` with custom type `pi-handoff-cached-user` before the single `sendUserMessage(summary_result)` trigger; they persist as `custom_message` entries after `summary_result` and are converted to user-role model messages for the first request.
 
 ## 4. Triggering Mechanism
 
@@ -131,6 +131,7 @@ The extension registers `/handoff` in TUI so the user can trigger handoff manual
 - `summary_prompt` requires the model to call `handoff_summary` exactly once and put the complete handover document in the `summary` argument; it must not call other tools or write files; `summary` contains only the document itself, with no extra preamble or suffix.
 - Summary requests force `handoff_summary` through request parameters; only Pi's built-in chat APIs are supported, and unrecognized custom APIs are not handled.
 - A successful `handoff_summary` call ends with terminating behavior and does not trigger an extra follow-up model request; `summary_result` is taken directly from the tool argument's `summary` field without trimming or modification.
+- `handoff_summary` TUI rendering matches the built-in `write` tool: a bold `handoff_summary` title with a Markdown-highlighted preview of the first 10 lines, a muted `... (N more lines, T total, <expand hint>)` footer when truncated, full content when expanded, no success result text (`Handoff summary recorded.` hidden), and red error text on failure; partial or invalid arguments render safely without crashing.
 - Success condition: the summary request completes normally and the model calls the `handoff_summary` tool; tool parameters are validated by Pi against the schema. If the model does not call the tool, the run errors, the run is aborted, or the response is truncated by output length, it is treated as failure.
 
 ### 4.6 User Input and Commands During Summarization and Streaming

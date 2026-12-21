@@ -2,7 +2,7 @@
 
 日期：2026-12-21
 
-本文档记录在使用 `pi-handoff` 后于 Pi Session Tree 中观察到的问题、基于真实会话文件和 Pi 源码的排查结果，以及当前结论。尚未实施代码修复。
+本文档记录在使用 `pi-handoff` 后于 Pi Session Tree 中观察到的问题、基于真实会话文件和 Pi 源码的排查结果，以及当前结论。相关代码修复已实施并在 `.doc/task.md` 中记录验证结果。
 
 ## 1. 新 handoff 会话中初始 system 消息不是第一条
 
@@ -105,9 +105,14 @@ user(触发首轮请求的最后一条消息)
 
 `newSession` 的执行顺序、首次运行创建 system 消息以及 transcript 持久化行为均未改变，因此根因在更新后的 Pi 源码中仍然存在。
 
-### 修复方向（尚未实施）
+### 修复方向（已实施）
 
-避免在第一次 agent 运行创建并持久化初始 system 消息之前，将用户消息注入新会话的 `SessionManager`。首次运行需要以某种方式触发，使新会话在同一轮首次请求中按顺序产生 `system -> summary_result -> 缓存用户消息`，同时保持 `N = 0` 和 `N > 0` 的其他行为不变。回归测试应直接断言新会话原始 JSONL 的消息 role 顺序，而不仅断言 Pi 折叠 system 消息后的 provider 请求视图。
+避免在第一次 agent 运行创建并持久化初始 system 消息之前，将用户消息注入新会话的 `SessionManager`。实际采用公开扩展 API 的 `nextTurn` 暂存方案：
+
+- `setup` 只写入 `pi-handoff-transfer` 与可选 `session_info`，不写用户消息；
+- `withSession` 先以 `replacedCtx.sendMessage({ customType: "pi-handoff-cached-user", content, display: true }, { deliverAs: "nextTurn" })` 按顺序暂存全部缓存消息，再调用一次 `replacedCtx.sendUserMessage(summary_result)` 启动唯一首次运行；
+- 首次请求顺序为 `system -> summary_result(user) -> 缓存消息(user 角色)`，JSONL 中缓存消息保存为 `custom_message`；`N = 0` 与 `N > 0` 均保持这一顺序。
+- 回归测试已同时断言原始新会话 JSONL 顺序与首次模型请求内容，见 `test/e2e/f01-system-order.e2e.test.ts`。
 
 ## 2. Session Tree 中出现多条 `[system]` 消息
 
@@ -174,11 +179,11 @@ Resume Session 列表优先显示会话自身的 `session_info` 名称，没有�
 - 不要只在 `pi-handoff-transfer` 自定义条目中保存名称；在 `setup` 中直接写入 `session_info` 是首选机制。由于最新的 `session_info` 条目生效，之后手动重命名子会话仍会覆盖继承名称。
 - `appendSessionInfo()` 会清理换行和首尾空白；子会话在 footer、Session Tree 和 Resume Session 列表中显示继承的名称。
 
-实现说明（尚未实施）：
+实现说明（已完成）：
 
-- 为 `NewSessionTransferInput` 增加可选的父会话/会话名称字段，并在 `HandoffController.finalizeSuccess` 中捕获名称。
-- 扩展 `completeTransferToNewSession`，在 `setup` 中追加可选的 `session_info` 条目。
-- 增加父会话已命名/未命名场景的单元测试，并通过 e2e 检查新会话的 `session_info` 条目和 Resume Session 显示。
+- 为 `NewSessionTransferInput` 增加可选 `parentSessionName` 字段，并在 `HandoffController.finalizeSuccess` 中通过 `pi.getSessionName()` 捕获名称。
+- 扩展 `completeTransferToNewSession`，在 `setup` 中名称非空时调用 `sessionManager.appendSessionInfo(name)`。
+- 已增加父会话已命名/未命名/空白/多代继承与重命名覆盖的单元测试和 `test/e2e/f02-session-name.e2e.test.ts` e2e 覆盖。
 
 ## 5. 决策：让 `handoff_summary` 的展示效果模仿内置 `write` 工具
 
@@ -208,11 +213,11 @@ Resume Session 列表优先显示会话自身的 `session_info` 名称，没有�
 - `renderResult` 成功时返回空组件，从而不显示 `Handoff summary recorded.`；出错时以 `theme.fg("error", ...)` 显示错误文本，匹配 `write` 的 `formatWriteResult` 行为。
 - 处理流式/不完整参数（`args.summary` 可能缺失或不完整），并复用 `context.lastComponent` 在流式期间稳定渲染。
 
-实现说明（尚未实施）：
+实现说明（已完成）：
 
-- 在 `src/summary-tool.ts` 的 `createHandoffSummaryTool()` 中增加 `renderCall` 和 `renderResult`，使用 `@earendil-works/pi-tui` 的 `Text` 和 `@earendil-works/pi-coding-agent` 导出的 `highlightCode`。
-- 不要直接导入 `keyHint`；按照 Pi 自定义渲染指南使用 render context helper。
-- 增加测试覆盖折叠的 10 行预览和 footer、展开完整 summary、不出现转义 `\n`、成功结果文本隐藏、错误结果文本显示。
+- 在 `src/summary-tool.ts` 的 `createHandoffSummaryTool()` 中增加 `renderCall` 和 `renderResult`，使用 `@earendil-works/pi-tui` 的 `Text`/`Container` 和 `@earendil-works/pi-coding-agent` 导出的 `highlightCode`。
+- 使用 render context 的 `keyHint()` 生成展开提示，未直接导入 `keyHint`。
+- 已增加 `TC-RENDER-01` ~ `TC-RENDER-09` 单元测试，并在 `test/e2e/t03-summary-tool.e2e.test.ts` 中用真实 TUI 验证折叠/展开渲染。
 
 ## 参考资料
 
