@@ -85,7 +85,7 @@ Requirements are in [`feature.md`](./feature.md). This document records the arch
 
 - `src/index.ts`: extension factory that creates `HandoffController`, registers the always-active `handoff_summary` tool, 7 event handlers (`session_start`, `session_shutdown`, `input`, `tool_call`, `message_end`, `before_provider_request`, `agent_settled`), and `/handoff` and `/handoff-settings` commands; on settings save it writes the file first and then updates in-memory config.
 - `src/config.ts`: reads/validates `handoff.json` per Pi directory conventions, reads prompts by priority, clamps threshold, and atomically writes config; independent of the event system.
-- `src/summary-tool.ts`: defines the always-active `handoff_summary` tool; on execute it invokes the summary callback and returns `terminate: true`; provides `write`-style `renderCall`/`renderResult` TUI rendering.
+- `src/summary-tool.ts`: defines the always-active `handoff_summary` tool; on execute it invokes the summary callback and returns `terminate: true` only when accepted (otherwise an `isError` result without `terminate`); provides `write`-style `renderCall`/`renderResult` TUI rendering.
 - `src/providers.ts`: pure-function mapping for `before_provider_request` that rewrites forced tool-call fields per built-in chat API.
 - `src/handoff-controller.ts`: maintains the `idle → summaryPending → summarizing → finalizing` state machine and coordinates threshold checks, input caching, event handling, internal command dispatch, successful transfer, and failure rollback.
 - `src/session-transfer.ts`: captures/restores cross-session state, builds and executes `newSession` transfer, and handles session-tree rollback and editor restoration on failure.
@@ -95,13 +95,13 @@ Requirements are in [`feature.md`](./feature.md). This document records the arch
 
 #### Confirmed: Structured Tool Call for Summarization (Direction 2)
 
-- Summary tool definition: name `handoff_summary`, parameter schema `{ summary: string }` (`summary` required); `constrainedSampling: { type: "json_schema", strict: "prefer" }`; `execute` returns a minimal confirmation result with `terminate: true`.
+- Summary tool definition: name `handoff_summary`, parameter schema `{ summary: string }` (`summary` required); `constrainedSampling: { type: "json_schema", strict: "prefer" }`; accepted `execute` calls return a minimal confirmation result with `terminate: true`, while rejected unsolicited calls return `isError: true` without `terminate`.
 - `handoff_summary` is always active: it is activated when the extension registers and stays in the active tool list, keeping the tool declaration list stable across requests and avoiding prompt-cache prefix changes from temporary activation.
 - Tool `description` describes its purpose normally; `promptGuidelines` states the calling rule: the model must not call it on its own unless explicitly selected through `tool_choice`.
 - `session_start` ensures `handoff_summary` is active; the extension maintains this tool permanently and excludes it from user tool selection and cross-session inheritance.
 - `summary_prompt` asks the model to call `handoff_summary` once and place the complete handover document in the `summary` argument; the old session keeps the `summary_prompt` user message, the assistant's `handoff_summary` tool-call message (whose `arguments.summary` is `summary_result`), and the corresponding tool-result message.
 - `summary_result` is taken directly from the `summary` field of the `handoff_summary` tool-call arguments, without trimming or modification.
-- Success condition: the summary request completes normally and the model calls `handoff_summary`; tool arguments are validated by Pi against the schema. The tool executes successfully and returns `terminate: true`, producing no follow-up model request. Missing tool call, run error/abort, or truncation by output length is treated as failure.
+- Success condition: the summary request completes normally and the model calls `handoff_summary`; tool arguments are validated by Pi against the schema. The tool executes successfully while the controller state is `summarizing` and returns `terminate: true`, producing no follow-up model request. Missing tool call, run error/abort, or truncation by output length is treated as failure. Unsolicited calls outside `summarizing` are rejected with an error result and do not terminate the run.
 - Request parameter mappings that drive the model to call `handoff_summary` are in 1.2.3; only Pi's built-in chat APIs are handled, and unrecognized custom APIs are not considered.
 - No temporary `context` injection or `message_end` content clearing; because TUI displays tool calls/results in real time during summarization, normal display is preserved.
 - `handoff_summary` TUI rendering matches the built-in `write` tool: default boxed shell; `renderCall` shows a bold `handoff_summary` title, blank line, normalized Markdown-highlighted summary body (`highlightCode(..., "markdown")`), first 10 lines collapsed with muted `... (N more lines, T total, <expand key hint>)` footer using `context.keyHint("app.tools.expand", "to expand")`, and all lines when expanded; `renderResult` returns an empty component on success and renders error text in the error theme color on failure. Partial/invalid arguments render safely and compatible components are reused via `context.lastComponent`.
@@ -209,8 +209,11 @@ pi-handoff/
 ├── .doc/
 │   ├── feature.md
 │   ├── design.md
+│   ├── bugfix.md
+│   ├── task.md
 │   └── archive/
-│       └── archive-20261219.md
+│       ├── archive-20261219.md
+│       └── archive-20261222.md
 ├── package.json
 ├── tsconfig.json
 ├── vitest.config.ts
@@ -235,6 +238,7 @@ pi-handoff/
     ├── index.test.ts
     ├── engineering.test.ts
     └── e2e/                  # real Pi CLI + local mock model server + tmux TUI tests
+                              # includes f01 system order, f02 session name, f03 unsolicited summary rejection
 ```
 
 Module responsibilities:
@@ -330,7 +334,7 @@ class HandoffController {
   onBeforeProviderRequest(event: BeforeProviderRequestEvent, ctx: ExtensionContext): unknown;
   onAgentSettled(event: AgentSettledEvent, ctx: ExtensionContext): Promise<void>;
 
-  onSummaryCaptured(summary: string): void;
+  onSummaryCaptured(summary: string): boolean;
   onHandoffCommand(args: string, ctx: ExtensionCommandContext): Promise<void>;
 
   getConfig(): HandoffConfig | undefined;

@@ -28,6 +28,7 @@ Terminology:
 3. In the new session, the initial system prompt/tool message is persisted first, followed by `summary_result` as a real user message.
    - When triggered by a tool call: the new session messages are the system prompt and `summary_result`.
    - When triggered by user input: the new session messages are the system prompt, `summary_result`, and cached user messages in order; all are sent together in the first model request. Cached messages are staged through `sendMessage(..., { deliverAs: "nextTurn" })` with custom type `pi-handoff-cached-user` before the single `sendUserMessage(summary_result)` trigger; they persist as `custom_message` entries after `summary_result` and are converted to user-role model messages for the first request.
+4. If the parent session has a manual `session_info` name, the new session records the same name through `session_info` during setup; an unnamed parent writes no `session_info`, and a later manual rename of a child overrides the inherited name for subsequent handoffs.
 
 ## 4. Triggering Mechanism
 
@@ -105,13 +106,13 @@ Example old-session message order when triggered:
 {summary_prompt}
 ```
 
-Example new-session message order:
+Example new-session message order (all in the first model request; cached messages are persisted as `custom_message` entries and converted to user-role model messages):
 
 ```text
 {system}
 {summary_result}
-{user_message}
-{user_message}
+{cached_user_message}
+{cached_user_message}
 ```
 
 ### 4.4 Manual Trigger
