@@ -28,6 +28,7 @@ import {
   type CachedUserMessage,
 } from "./session-transfer.ts";
 import { HANDOFF_SUMMARY_TOOL_NAME } from "./summary-tool.ts";
+import { parseHandoffFileArg, resolveHandoffFilePath } from "./summary-file.ts";
 
 export type HandoffState = "idle" | "summaryPending" | "summarizing" | "finalizing";
 export type PendingInternalAction = "start-idle-summary" | "finalize-success" | "finalize-failure";
@@ -57,6 +58,7 @@ export class HandoffController {
   private summaryToolResult: string | undefined;
   private cachedUserMessages: CachedUserMessage[] = [];
   private pendingInternalAction: PendingInternalAction | null = null;
+  private pendingSummaryFilePath: string | undefined;
   private inputTriggerTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(pi: ExtensionAPI) {
@@ -89,6 +91,7 @@ export class HandoffController {
     this.summaryToolResult = undefined;
     this.cachedUserMessages = [];
     this.pendingInternalAction = null;
+    this.pendingSummaryFilePath = undefined;
   }
 
   private beginCycle(): void {
@@ -97,6 +100,7 @@ export class HandoffController {
     this.summaryToolResult = undefined;
     this.cachedUserMessages = [];
     this.pendingInternalAction = null;
+    this.pendingSummaryFilePath = undefined;
     this.state = "summaryPending";
   }
 
@@ -322,11 +326,13 @@ export class HandoffController {
       return;
     }
 
-    if (args.trim().length > 0) return;
     if (this.state !== "idle") return;
+    const fileArg = parseHandoffFileArg(args);
+    const summaryFilePath = fileArg === undefined ? undefined : resolveHandoffFilePath(fileArg, ctx.cwd);
 
     const prompt = this.getSummaryPrompt();
     this.beginCycle();
+    this.pendingSummaryFilePath = summaryFilePath;
     if (isAgentIdle(ctx)) {
       this.pi.sendUserMessage(prompt);
     } else {

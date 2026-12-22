@@ -181,6 +181,18 @@ function summaryPromptEvent(text = SYSTEM_SUMMARY_PROMPT) {
   } as any;
 }
 
+function pendingSummaryFilePath(controller: HandoffController): string | undefined {
+  return (controller as unknown as { pendingSummaryFilePath?: string }).pendingSummaryFilePath;
+}
+
+async function finishManualSummarySuccess(controller: HandoffController, ctx: any, pi: any, summary = "doc") {
+  await controller.onMessageEnd(summaryPromptEvent(), ctx);
+  controller.onSummaryCaptured(summary);
+  await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+  pi.sendUserMessage.mockClear();
+  await controller.onHandoffCommand("", ctx);
+}
+
 async function beginToolSummary(
   controller: HandoffController,
   ctx: any,
@@ -640,9 +652,12 @@ describe("command handling and failure paths (TC-CTL-16 ~ TC-CTL-19)", () => {
     expect(streaming.controller.getState()).toBe("summaryPending");
 
     const withArgs = await startDefault();
+    const withArgsCwd = join(root, "with-args-cwd");
+    withArgs.ctx.cwd = withArgsCwd;
     await withArgs.controller.onHandoffCommand("do it", withArgs.ctx);
-    expect(withArgs.pi.sendUserMessage).not.toHaveBeenCalled();
-    expect(withArgs.controller.getState()).toBe("idle");
+    expect(withArgs.pi.sendUserMessage).toHaveBeenCalledWith(SYSTEM_SUMMARY_PROMPT);
+    expect(withArgs.controller.getState()).toBe("summaryPending");
+    expect(pendingSummaryFilePath(withArgs.controller)).toBe(join(withArgsCwd, "do it"));
 
     const manualWithAutoDisabled = await startDefault();
     manualWithAutoDisabled.controller.updateConfig({ auto: false, threshold: 0.9 });
@@ -681,5 +696,174 @@ describe("command handling and failure paths (TC-CTL-16 ~ TC-CTL-19)", () => {
     expect(ctx.navigateTree).toHaveBeenCalled();
     expect(controller.getState()).toBe("idle");
     expect(controller.getConfig()).toEqual({ auto: true, threshold: 0.9 });
+  });
+});
+
+describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", () => {
+  it("TC-FILE-CTL-01: manual /handoff <file> in idle resolves against call-time cwd", async () => {
+    const { pi, controller, ctx } = await startDefault();
+    const callCwd = join(root, "call-time-cwd");
+    ctx.cwd = callCwd;
+
+    await controller.onHandoffCommand("  notes/a.md  ", ctx);
+
+    expect(controller.getState()).toBe("summaryPending");
+    expect(pi.sendUserMessage).toHaveBeenCalledWith(SYSTEM_SUMMARY_PROMPT);
+    expect(pendingSummaryFilePath(controller)).toBe(join(callCwd, "notes/a.md"));
+
+    ctx.cwd = join(root, "later-cwd");
+    await controller.onHandoffCommand("other.md", ctx);
+    expect(pendingSummaryFilePath(controller)).toBe(join(callCwd, "notes/a.md"));
+  });
+
+  it("TC-FILE-CTL-02: manual /handoff <file> while streaming steers and records the path", async () => {
+    const { pi, controller, ctx } = await startDefault({ idle: false });
+
+    await controller.onHandoffCommand("notes/a.md", ctx);
+
+    expect(controller.getState()).toBe("summaryPending");
+    expect(pi.sendUserMessage).toHaveBeenCalledWith(SYSTEM_SUMMARY_PROMPT, { deliverAs: "steer" });
+    expect(pendingSummaryFilePath(controller)).toBe(join(cwd, "notes/a.md"));
+  });
+
+  it("TC-FILE-CTL-03: no-argument /handoff records no output path", async () => {
+    const { pi, controller, ctx, newSessionRecords } = await startDefault();
+
+    await controller.onHandoffCommand("", ctx);
+    expect(pendingSummaryFilePath(controller)).toBeUndefined();
+
+    await finishManualSummarySuccess(controller, ctx, pi, "manual summary");
+    expect(controller.getState()).toBe("idle");
+    expect(newSessionRecords).toHaveLength(1);
+    expect(newSessionRecords[0].sentUserMessages).toEqual(["manual summary"]);
+    expect(pendingSummaryFilePath(controller)).toBeUndefined();
+  });
+
+  it("TC-FILE-CTL-04: automatic tool-call trigger records no output path", async () => {
+    const { pi, controller, ctx, newSessionRecords } = await startDefault();
+
+    await controller.onToolCall({ type: "tool_call", toolName: "bash", toolCallId: "call_auto" } as any, ctx);
+    expect(controller.getState()).toBe("summaryPending");
+    expect(pendingSummaryFilePath(controller)).toBeUndefined();
+
+    await finishManualSummarySuccess(controller, ctx, pi, "auto summary");
+    expect(newSessionRecords).toHaveLength(1);
+    expect(pendingSummaryFilePath(controller)).toBeUndefined();
+  });
+
+  it("TC-FILE-CTL-05: automatic user-input trigger records no output path", async () => {
+    const { pi, controller, ctx, newSessionRecords } = await startDefault();
+
+    const result = await controller.onInput(
+      { type: "input", text: "trigger user input", source: "interactive" } as any,
+      ctx,
+    );
+    expect(result).toEqual({ action: "handled" });
+    expect(pendingSummaryFilePath(controller)).toBeUndefined();
+
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 5));
+    pi.sendUserMessage.mockClear();
+    await controller.onHandoffCommand("", ctx);
+    expect(pendingSummaryFilePath(controller)).toBeUndefined();
+
+    await finishManualSummarySuccess(controller, ctx, pi, "auto input summary");
+    expect(newSessionRecords).toHaveLength(1);
+    expect(newSessionRecords[0].sentUserMessages).toEqual(["auto input summary"]);
+    expect(newSessionRecords[0].sentCustomMessages).toHaveLength(1);
+    expect(newSessionRecords[0].sentCustomMessages[0].message.content).toBe("trigger user input");
+    expect(pendingSummaryFilePath(controller)).toBeUndefined();
+  });
+
+  it("TC-FILE-CTL-06: repeated commands during summaryPending/summarizing/finalizing do not replace the path", async () => {
+    const pending = await startDefault();
+    await pending.controller.onHandoffCommand("first.md", pending.ctx);
+    pending.pi.sendUserMessage.mockClear();
+    await pending.controller.onHandoffCommand("other.md", pending.ctx);
+    expect(pending.controller.getState()).toBe("summaryPending");
+    expect(pending.pi.sendUserMessage).not.toHaveBeenCalled();
+    expect(pendingSummaryFilePath(pending.controller)).toBe(join(cwd, "first.md"));
+
+    await pending.controller.onMessageEnd(summaryPromptEvent(), pending.ctx);
+    await pending.controller.onHandoffCommand("other.md", pending.ctx);
+    expect(pending.controller.getState()).toBe("summarizing");
+    expect(pending.pi.sendUserMessage).not.toHaveBeenCalled();
+    expect(pendingSummaryFilePath(pending.controller)).toBe(join(cwd, "first.md"));
+
+    const finalizing = await startDefault();
+    await finalizing.controller.onHandoffCommand("first.md", finalizing.ctx);
+    await finalizing.controller.onMessageEnd(summaryPromptEvent(), finalizing.ctx);
+    finalizing.controller.onSummaryCaptured("doc");
+    await finalizing.controller.onAgentSettled(
+      { type: "agent_settled", aborted: false } as any,
+      finalizing.ctx,
+    );
+    expect(finalizing.controller.getState()).toBe("finalizing");
+
+    let observedPath: string | undefined;
+    const originalNewSession = finalizing.ctx.newSession;
+    finalizing.ctx.newSession = vi.fn(async (options: any) => {
+      observedPath = pendingSummaryFilePath(finalizing.controller);
+      return originalNewSession(options);
+    });
+    await finalizing.controller.onHandoffCommand("other.md", finalizing.ctx);
+
+    expect(observedPath).toBe(join(cwd, "first.md"));
+    expect(finalizing.ctx.newSession).toHaveBeenCalledTimes(1);
+    expect(finalizing.controller.getState()).toBe("idle");
+    expect(pendingSummaryFilePath(finalizing.controller)).toBeUndefined();
+  });
+
+  it("TC-FILE-CTL-08: internal empty-argument /handoff keeps the recorded path", async () => {
+    const { pi, controller, ctx, newSessionRecords } = await startDefault();
+    await controller.onHandoffCommand("out.md", ctx);
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    await controller.onInput(
+      { type: "input", text: "cached during summary", source: "interactive" } as any,
+      ctx,
+    );
+    controller.onSummaryCaptured("summary doc");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    expect(pendingSummaryFilePath(controller)).toBe(join(cwd, "out.md"));
+
+    let observedPath: string | undefined;
+    const originalNewSession = ctx.newSession;
+    ctx.newSession = vi.fn(async (options: any) => {
+      observedPath = pendingSummaryFilePath(controller);
+      return originalNewSession(options);
+    });
+    await controller.onHandoffCommand("", ctx);
+
+    expect(observedPath).toBe(join(cwd, "out.md"));
+    expect(newSessionRecords).toHaveLength(1);
+    expect(newSessionRecords[0].sentUserMessages).toEqual(["summary doc"]);
+    expect(newSessionRecords[0].sentCustomMessages).toHaveLength(1);
+    expect(newSessionRecords[0].sentCustomMessages[0].message.content).toBe("cached during summary");
+    expect(pendingSummaryFilePath(controller)).toBeUndefined();
+  });
+
+  it("TC-FILE-CTL-18: clears the path after success and failure so the next cycle writes nothing", async () => {
+    const success = await startDefault();
+    await success.controller.onHandoffCommand("first.md", success.ctx);
+    expect(pendingSummaryFilePath(success.controller)).toBe(join(cwd, "first.md"));
+    await finishManualSummarySuccess(success.controller, success.ctx, success.pi, "first");
+    expect(pendingSummaryFilePath(success.controller)).toBeUndefined();
+
+    await success.controller.onHandoffCommand("", success.ctx);
+    expect(success.controller.getState()).toBe("summaryPending");
+    expect(pendingSummaryFilePath(success.controller)).toBeUndefined();
+    await finishManualSummarySuccess(success.controller, success.ctx, success.pi, "second");
+    expect(pendingSummaryFilePath(success.controller)).toBeUndefined();
+
+    const failure = await startDefault();
+    await failure.controller.onHandoffCommand("bad.md", failure.ctx);
+    await failure.controller.onMessageEnd(summaryPromptEvent(), failure.ctx);
+    await failure.controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, failure.ctx);
+    await failure.controller.onHandoffCommand("", failure.ctx);
+    expect(failure.controller.getState()).toBe("idle");
+    expect(pendingSummaryFilePath(failure.controller)).toBeUndefined();
+
+    await failure.controller.onHandoffCommand("", failure.ctx);
+    expect(failure.controller.getState()).toBe("summaryPending");
+    expect(pendingSummaryFilePath(failure.controller)).toBeUndefined();
   });
 });
