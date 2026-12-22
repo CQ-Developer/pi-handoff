@@ -39,10 +39,15 @@ pi -e ./pi-handoff/src/index.ts
 
 ## Commands
 
-- `/handoff`: manually trigger handoff. Does not accept arguments.
+- `/handoff [file]`: manually trigger handoff; the optional `file` also writes the summary to that file before continuing in a new session.
+  - Argument parsing: leading/trailing whitespace is trimmed; empty or whitespace-only arguments mean no file; the whole remaining argument is one path, so internal spaces are kept and quotes are literal characters.
+  - Path resolution: `~` and `~/...` expand to the current user's home directory; absolute paths are used as-is; relative paths resolve against `<cwd>` at invocation time.
+  - File behavior: writes the raw `summary_result` verbatim (no trimming, timestamp, title, or added trailing newline), creates missing parent directories recursively, and atomically replaces existing files via a same-directory temporary file plus rename. Symbolic links are followed (including dangling links) while keeping the link intact, and existing file permission bits are preserved. Directory targets, special files, symlink cycles, and write errors are rejected.
+  - No file is written for `/handoff` without arguments, for automatic triggers, or when summarization fails, is aborted, or is truncated. If new-session creation is later cancelled or fails, an already-written file is kept.
+  - On file write failure: no new session is created; the old session rolls back to the pre-summary branch, cached input is restored, and in TUI an error notification containing the resolved target path and reason is shown after rollback. Successful handoffs show no extra notification, and non-TUI modes produce no extra output.
   - When idle, sends the summary prompt immediately and starts summarization.
   - While the model is streaming, queues the summary prompt through steering; it is sent after the current turn's tool calls and results finish.
-  - Ignored if a handoff is already in progress.
+  - Ignored if a handoff is already in progress; the already-recorded target path is not replaced.
   - Still available when `auto: false`.
 - `/handoff-settings`: opens the `Auto-Handoff` settings screen in TUI mode only; returns silently in non-TUI modes.
   - `<Up>` / `<Down>`: moves the selection between the `auto` and `threshold` rows (the arrow marks the selected row) without changing values.
@@ -57,7 +62,7 @@ The default config is `{"auto":true,"threshold":0.9}`, which triggers at 90% con
 - When a tool call is requested: if the threshold is reached, the tool runs normally and `summary_prompt` is queued through steering as the last user message.
 - When user input arrives: if the threshold is reached, the input is cached; summarization runs first, then the cached input is sent in the new session together with `summary_result`.
 
-User input received during summarization is cached in order (text and images preserved) and never enters the old session. On success, a new session is created with the initial system message first, followed by `summary_result` and all cached user messages; cached messages are staged with `deliverAs: "nextTurn"` as `pi-handoff-cached-user` custom messages (persisted as `custom_message` entries and sent to the model as user-role messages) so they all enter the first model request in order. The new session inherits the old session's model, thinking level, non-MCP tool selection, and parent session name when the parent was named. If summarization fails or new-session creation is cancelled, the session tree rolls back to the pre-summary branch, a rollback marker is appended, and cached user messages are restored to the editor.
+User input received during summarization is cached in order (text and images preserved) and never enters the old session. On success, a new session is created with the initial system message first, followed by `summary_result` and all cached user messages; cached messages are staged with `deliverAs: "nextTurn"` as `pi-handoff-cached-user` custom messages (persisted as `custom_message` entries and sent to the model as user-role messages) so they all enter the first model request in order. The new session inherits the old session's model, thinking level, non-MCP tool selection, and parent session name when the parent was named. If summarization fails, optional file writing fails, or new-session creation is cancelled, the session tree rolls back to the pre-summary branch, a rollback marker is appended, and cached user messages are restored to the editor. Automatic triggers never write output files.
 
 ## Configuration and Summary Prompt
 

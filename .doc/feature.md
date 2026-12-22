@@ -18,13 +18,14 @@ Terminology:
 - The new session inherits the old session's current model, thinking level, and tool selection, and inherits the parent session's display name when the parent has a `session_info` name.
 - No extra continuation instruction is appended to the new session; the requirement to continue unfinished work is included in `summary_prompt` and written into `summary_result` by the model.
 - The `auto` setting only controls automatic triggering; manual `/handoff` remains available when `auto: false`.
+- The optional output file is available only through manual `/handoff <file>`; automatic triggers and `/handoff` without arguments do not write files.
 - Core handoff logic is not limited by run mode and triggers from the same events in Pi's TUI, RPC, print, and json modes; non-TUI modes show no additional prompts.
 - `/handoff-settings` is available only in interactive TUI mode; non-TUI modes provide no settings screen and show no additional prompts.
 
 ## 3. Handoff Mechanism
 
 1. When context reaches the threshold and handoff is triggered, `summary_prompt` is sent to the model as a user message, asking it to summarize the full current session.
-2. Once `summary_result` is obtained, a new session is started.
+2. Once `summary_result` is obtained, if manual `/handoff <file>` specified a target, write `summary_result` verbatim to that file before creating the new session. Missing parent directories are created; existing regular files are replaced atomically while following symbolic links and keeping the links intact; directory, special-file, or write failures are treated as handoff failures. If new-session creation is subsequently cancelled or fails, the already-written file is kept.
 3. In the new session, the initial system prompt/tool message is persisted first, followed by `summary_result` as a real user message.
    - When triggered by a tool call: the new session messages are the system prompt and `summary_result`.
    - When triggered by user input: the new session messages are the system prompt, `summary_result`, and cached user messages in order; all are sent together in the first model request. Cached messages are staged through `sendMessage(..., { deliverAs: "nextTurn" })` with custom type `pi-handoff-cached-user` before the single `sendUserMessage(summary_result)` trigger; they persist as `custom_message` entries after `summary_result` and are converted to user-role model messages for the first request.
@@ -117,10 +118,15 @@ Example new-session message order (all in the first model request; cached messag
 
 ### 4.4 Manual Trigger
 
-The extension registers `/handoff` in TUI so the user can trigger handoff manually.
+The extension registers `/handoff` in TUI and RPC modes so the user can trigger handoff manually. Syntax: `/handoff [file]`.
 
-- `/handoff` when idle: follows the handoff mechanism in Section 3: sends `summary_prompt`, waits for `summary_result`, creates a new session, and sends `summary_result` as the first user message to trigger a model response; no command arguments are accepted.
+- Argument parsing: trim leading and trailing whitespace; an empty or whitespace-only argument means no file; the entire remaining string is one path, so internal spaces are preserved and quotes are treated as literal characters (no quote parsing).
+- Path resolution: `~` and `~/...` expand to the current user's home directory; absolute paths are used as-is; relative paths are resolved against `<cwd>` at command invocation time.
+- Output file behavior: write the raw `summary_result` string exactly as received (no trimming, extra trailing newline, title, or timestamp); create missing parent directories recursively; replace an existing regular file atomically through a temporary file and rename in the same directory, preserving the existing file's permission bits and keeping symbolic links intact; follow multi-level links and create the final target of a dangling link; reject directory, special-file, symlink-cycle, and write errors. Never write a file when no argument is given, when triggered automatically, or when summarization fails, is aborted, or is truncated.
+- `/handoff` without arguments when idle: follows the handoff mechanism in Section 3: sends `summary_prompt`, waits for `summary_result`, creates a new session, and sends `summary_result` as the first user message to trigger a model response.
 - `/handoff` while the model is streaming: does not wait, reject, or abort the current run; `summary_prompt` is sent after the current assistant turn's tool calls and results finish and before the next model request; subsequent behavior matches the tool-call trigger.
+- `/handoff <file>` uses the same idle/streaming flow and additionally writes `summary_result` to the resolved target before creating the new session.
+- Ignored while a handoff is already in progress; the already-recorded target path is not replaced.
 
 ### 4.5 Summary Request Rules
 
@@ -152,7 +158,12 @@ The extension registers `/handoff` in TUI so the user can trigger handoff manual
   - After rollback, an extension state entry is recorded to persist the rolled-back branch position; immediately exiting or reopening the session still lands on the rolled-back branch;
   - The abandoned summary branch remains in the session tree and is not physically deleted.
   - Cached user messages are restored to the editor: text is joined in original order with blank lines `\n\n`, placed before any existing editor text (also separated by a blank line), preserving existing drafts; path text from pasted images in TUI is preserved verbatim; actual image attachments are written to temporary image files and their temporary file paths are inserted at the corresponding positions in the restored text.
-- Cancellation of new-session creation is treated as failure: no retry, remain in the old session; cached user messages, if any, are restored to the editor.
+- Cancellation of new-session creation is treated as failure: no retry, remain in the old session; cached user messages, if any, are restored to the editor. An output file already written before new-session creation is kept.
+- If writing the optional output file fails:
+  - No new session is created; perform the same failure rollback described above, including appending the rollback state marker and restoring cached user messages to the editor;
+  - Existing target file contents remain unchanged, and temporary files are cleaned up;
+  - In TUI mode (`ctx.hasUI` true), show one error notification after rollback completes, containing the resolved target path (and the final target path when reached through a symbolic link) and the failure reason; show no extra notification on success and no extra output in non-TUI modes.
+- If the summary fails, is aborted, or is truncated, do not create or modify the output file even when `/handoff <file>` was requested.
 - If the user submits input again later and context is still at or above the threshold, the user-input trigger runs again.
 
 ## 6. `summary_prompt` Configuration

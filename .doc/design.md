@@ -85,9 +85,10 @@ Requirements are in [`feature.md`](./feature.md). This document records the arch
 
 - `src/index.ts`: extension factory that creates `HandoffController`, registers the always-active `handoff_summary` tool, 7 event handlers (`session_start`, `session_shutdown`, `input`, `tool_call`, `message_end`, `before_provider_request`, `agent_settled`), and `/handoff` and `/handoff-settings` commands; on settings save it writes the file first and then updates in-memory config.
 - `src/config.ts`: reads/validates `handoff.json` per Pi directory conventions, reads prompts by priority, clamps threshold, and atomically writes config; independent of the event system.
+- `src/summary-file.ts`: parses the optional `/handoff <file>` argument, resolves `~`/relative/absolute paths, resolves symbolic-link chains (including dangling links), validates the final target, and writes the summary atomically with `rename`; independent of Pi events and the controller.
 - `src/summary-tool.ts`: defines the always-active `handoff_summary` tool; on execute it invokes the summary callback and returns `terminate: true` only when accepted (otherwise an `isError` result without `terminate`); provides `write`-style `renderCall`/`renderResult` TUI rendering.
 - `src/providers.ts`: pure-function mapping for `before_provider_request` that rewrites forced tool-call fields per built-in chat API.
-- `src/handoff-controller.ts`: maintains the `idle → summaryPending → summarizing → finalizing` state machine and coordinates threshold checks, input caching, event handling, internal command dispatch, successful transfer, and failure rollback.
+- `src/handoff-controller.ts`: maintains the `idle → summaryPending → summarizing → finalizing` state machine and coordinates threshold checks, input caching, event handling, internal command dispatch, optional output-file state and write timing, successful transfer, and failure rollback/notification.
 - `src/session-transfer.ts`: captures/restores cross-session state, builds and executes `newSession` transfer, and handles session-tree rollback and editor restoration on failure.
 - `src/settings-ui.ts`: `/handoff-settings` TUI screen and key calculation; keeps old values and shows errors when saving fails.
 
@@ -137,7 +138,7 @@ Requirements are in [`feature.md`](./feature.md). This document records the arch
 - The command handler checks and consumes `pendingInternalAction` first:
   - With an internal action, it runs the corresponding summary start / new-session creation / failure rollback;
   - Without an internal action, it handles a user manual `/handoff`; ignored when state is not `idle`.
-- `/handoff` accepts no arguments; when dispatched via `expandPromptTemplates: true`, it does not trigger a model request, does not produce a user message, and does not enter the user message cache.
+- `/handoff` without an argument, or when dispatched via `expandPromptTemplates: true`, does not trigger a model request, does not produce a user message, and does not enter the user message cache. When no internal action is pending, manual `/handoff [file]` parses and resolves the optional file argument at invocation time; internal empty-argument `/handoff` dispatches never overwrite or clear an already-recorded target path.
 
 #### Confirmed: New-Session Message Injection and State Inheritance
 
@@ -157,6 +158,16 @@ Requirements are in [`feature.md`](./feature.md). This document records the arch
   - Stage every cached message first with `replacedCtx.sendMessage({ customType: "pi-handoff-cached-user", content, display: true }, { deliverAs: "nextTurn" })` in submission order (cloning text/image blocks); this does not start a run.
   - Then call `replacedCtx.sendUserMessage(summary_result)` once to start the only first run. Pi emits and persists `system` first, then `summary_result` as a real user message, then each cached message as a `custom_message` entry; `convertToLlm()` turns each custom message into a user-role model message, so the first model request contains `system -> summary_result -> all cached messages in order`.
   - N = 0 follows the same path without staged custom messages; `summary_result` alone triggers the run.
+
+#### Confirmed: Optional File Output and Failure Notification
+
+- Manual-only output: `/handoff [file]` is available on the existing command handler; automatic triggers and `/handoff` without arguments never set a path or write a file. Repeating `/handoff` while a handoff is active is ignored and does not replace the current target path.
+- Argument and path parsing: `parseHandoffFileArg(args)` trims leading/trailing whitespace, returns `undefined` for empty/whitespace-only input, and otherwise returns the remainder as one path (internal spaces retained, quotes literal). `resolveHandoffFilePath(file, cwd, homeDir?)` expands `~` and `~/...` to the home directory, keeps absolute paths as-is, and resolves relative paths against the call-time `cwd`.
+- Controller state: `HandoffController` keeps a private `pendingSummaryFilePath`, cleared in `beginCycle()` and `resetCycleState()` (including session start/shutdown). `onHandoffCommand` consumes `pendingInternalAction` first so internal empty-argument `/handoff` commands preserve the path; when no internal action is pending, it ignores non-idle invocations before parsing args, then parses/resolves and records the path after `beginCycle()`. Auto triggers call `beginCycle()` without setting a path.
+- Write timing: in `finalizeSuccess`, after confirming `summaryResult !== undefined`, write the file when a path is recorded, then continue the existing transfer/new-session flow. If new-session creation is cancelled or throws, the already-written file is kept. Missing `summaryResult`, aborted summaries, and truncated summaries never call the write path.
+- Atomic target handling: resolve symlink chains with `lstat`/`readlink` (relative links resolve against the link's directory; limit 40 hops, otherwise `symbolic link cycle detected`). A dangling link is followed and its final target created while preserving the link. If the final target exists it must be a regular file; directories and special files are rejected. Missing final parent directories are created recursively.
+- Atomic write: create a unique temporary file `.handoff-<pid>-<random>.tmp` in the final target's directory with exclusive create (`wx`), write the UTF-8 `summary` verbatim, close it, then `rename` it onto the final target; clean up residual temporary files in `finally`. No `fsync` is performed. When replacing an existing file, copy its permission bits (`mode & 0o7777`) to the temporary file; new files use default `0o666 & ~umask`, owned by the current user (ACL/xattrs are not preserved).
+- Error handling and notification: `writeHandoffSummaryFile` throws plain `Error` with `Failed to write handoff summary to "<resolvedPath>": <reason>` (or ` (target: "<finalTargetPath>")` before the colon when a symbolic link resolves elsewhere). Validation reasons use clear English messages; system callback failures retain Node's error message/code. A write failure does not call `newSession`, keeps existing target contents intact, and uses the existing `finalizeFailure` rollback/cleanup path. Only after rollback completes, when `ctx.hasUI` is true, `ctx.ui.notify(error.message, "error")` is called once; success produces no notification and non-TUI modes stay silent. Notifying after rollback is required because TUI `navigateTree()` clears the chat area during rollback.
 
 #### Confirmed: Config, Prompt, and `/handoff-settings` Screen
 
@@ -222,12 +233,14 @@ pi-handoff/
 │   ├── index.ts              # extension factory: load config, register tools/commands/events, wire modules
 │   ├── config.ts             # path construction, config/prompt loading and validation, config writing
 │   ├── summary-tool.ts       # handoff_summary tool definition and tool-call result extraction
+│   ├── summary-file.ts       # optional output file parsing, path/symlink resolution, atomic write
 │   ├── providers.ts          # before_provider_request per-API tool_choice mappings
 │   ├── handoff-controller.ts # state machine, trigger checks, event handling, summary flow coordination
 │   ├── session-transfer.ts   # newSession setup/withSession, message injection, and state inheritance
 │   └── settings-ui.ts        # /handoff-settings screen component and config save calls
 └── test/
     ├── config.test.ts
+    ├── summary-file.test.ts
     ├── providers.test.ts
     ├── summary-tool.test.ts
     ├── settings-ui.test.ts
@@ -247,6 +260,8 @@ Module responsibilities:
 - `config.ts`: file reading/writing and validation, independent of the Pi event system;
 - `settings-ui.ts`: only the settings screen and calls to the config save interface;
 - `summary-tool.ts`: only defines and creates the `handoff_summary` tool;
+- `summary-file.ts`: only parses/resolves optional output paths and performs atomic file writes with error formatting;
+- `handoff-controller.ts`: manages the handoff state machine, optional output path state, and failure rollback/notification;
 - `index.ts`: wires the modules above and registers tools, events, and commands.
 
 ## 4. Core Structure Design
@@ -341,7 +356,7 @@ class HandoffController {
 ```
 
 - Holds the state machine: `idle` / `summaryPending` / `summarizing` / `finalizing`; exposes read-only `getState()` for testing and debugging.
-- Holds state data: `preSummaryLeafId`, `summaryToolResult`, `cachedUserMessages`, `pendingInternalAction`, current `config`, and `summaryPrompt`.
+- Holds state data: `preSummaryLeafId`, `summaryToolResult`, `cachedUserMessages`, `pendingInternalAction`, `pendingSummaryFilePath`, current `config`, and `summaryPrompt`.
 - `onSessionStart`: loads config and prompt, ensures `handoff_summary` is active, and restores cross-session transfer state.
 - `onInput`: ignores `extension` source; caches input and returns `handled` during summarization; when idle, checks `auto` and threshold to decide whether to enter `summaryPending`.
 - `onToolCall`: when idle, checks `auto` and threshold to decide whether to enter `summaryPending` and send `summary_prompt` through steering.
@@ -349,7 +364,9 @@ class HandoffController {
 - `onBeforeProviderRequest`: when in `summarizing`, calls `providers.forceSummaryToolChoice(ctx.model.api, event.payload)`.
 - `onSummaryCaptured`: called by the `handoff_summary` tool; accepts and records `summaryToolResult` only when state is `summarizing`, otherwise returns `false` so the tool reports an error without terminating the run.
 - `onAgentSettled`: final success/failure decision (missing `summary_result`, `aborted`, or latest assistant message `stopReason` of `error` / `aborted` / `length` are all failures), sets `pendingInternalAction`, and schedules the internal `/handoff`.
-- `onHandoffCommand`: consumes `pendingInternalAction` first (start idle summary / create new session / failure rollback); otherwise handles user manual `/handoff`.
+- `onHandoffCommand`: consumes `pendingInternalAction` first (start idle summary / create new session / failure rollback); otherwise, when `state === "idle"`, parses/resolves the optional file argument, calls `beginCycle()`, records `pendingSummaryFilePath`, and sends the summary prompt (steer while streaming); non-idle manual invocations are ignored without touching the recorded path. `beginCycle()`/`resetCycleState()` clear the path.
+- `finalizeSuccess`: after `summaryResult` is present, writes `pendingSummaryFilePath` via `writeHandoffSummaryFile` before capturing transfer state and calling `newSession`; write errors are handled separately from `newSession` errors, reuse `finalizeFailure` rollback/cleanup, and notify once after rollback when `ctx.hasUI` is true (`error.message`). If `newSession` is cancelled or fails, the written file is retained.
+- `finalizeFailure`: rolls back/restores cached input (or restores editor-only fallback), resets cycle state in `finally`, and optionally invokes a post-rollback callback used for write-failure notification.
 - `onSessionShutdown`: clears in-memory state.
 - `getConfig` / `updateConfig` let `/handoff-settings` read and update in-memory config (`updateConfig` updates memory only, without writing files).
 
@@ -433,8 +450,20 @@ export default function (pi: ExtensionAPI): void;
 - Creates `HandoffController(pi)`.
 - During extension load, calls `pi.registerTool(createHandoffSummaryTool((summary) => controller.onSummaryCaptured(summary)))`.
 - Registers all event handlers and delegates them to the controller: `session_start`, `session_shutdown`, `input`, `tool_call`, `message_end`, `before_provider_request`, `agent_settled`.
-- Registers `/handoff` and calls `controller.onHandoffCommand(args, ctx)` in its handler.
+- Registers `/handoff` and calls `controller.onHandoffCommand(args, ctx)` in its handler, forwarding the optional file argument unchanged.
 - Registers `/handoff-settings`: `getConfig: () => controller.getConfig() ?? DEFAULT_HANDOFF_CONFIG`; `saveConfig` calls `writeHandoffConfig(next)` first and calls `controller.updateConfig(next)` only after success.
+
+### 4.8 `summary-file.ts`
+
+```ts
+function parseHandoffFileArg(args: string): string | undefined;
+function resolveHandoffFilePath(file: string, cwd: string, homeDir?: string): string;
+function writeHandoffSummaryFile(filePath: string, summary: string): void;
+```
+
+- `parseHandoffFileArg`: trims leading/trailing whitespace; empty/whitespace-only returns `undefined`; otherwise returns the whole trimmed remainder as one path, keeping internal spaces and literal quote characters.
+- `resolveHandoffFilePath`: expands bare `~` or `~/...` using `homeDir` (default `os.homedir()`), returns absolute paths as-is, and resolves relative paths with `path.resolve(cwd, file)` using the cwd captured at command invocation time.
+- `writeHandoffSummaryFile`: resolves multi-level symlink chains (including dangling links) with `lstat`/`readlink` up to 40 hops, rejects symlink cycles/directories/special files with clear reasons, recursively creates missing final parent directories, writes UTF-8 summary content verbatim to an exclusive same-directory temp file (preserving existing permission bits when replacing), and renames it onto the final target; cleans up temp files on failure and wraps all errors as `Failed to write handoff summary to "<resolvedPath>"...: <reason>`. It performs no `fsync` and does not preserve ACLs/xattrs.
 
 ## 5. Open Issues
 
