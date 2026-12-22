@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-22
+
+### Added
+
+- Manual `/handoff <file>` now writes the raw `summary_result` verbatim to an optional file before creating the new session, while no-argument `/handoff` and automatic triggers continue without writing files.
+- File paths support absolute paths, relative paths resolved against invocation-time `<cwd>`, `~` / `~/...` home expansion, and spaces as part of a single path (quotes are treated literally).
+- File writes create missing parent directories and atomically replace existing regular files via a same-directory temporary file and `rename`, following symbolic links (including multi-level and dangling links) while preserving the links and existing permission bits.
+- Directory, special-file, symlink-cycle, and write failures are rejected; write failures roll back the session tree without creating a new session, and TUI mode shows one error notification after rollback with the resolved target path and reason.
+- Added unit, real Pi RPC e2e, and tmux TUI e2e coverage for file output, and archived the delivery record under `.doc/archive/archive-20261223.md`.
+
+### Changed
+
+- Manual `/handoff` now accepts an optional file argument instead of ignoring non-empty arguments; existing settings, configuration, and session transfer behavior remain unchanged.
+- Markdown documentation is now included in Prettier formatting checks, and archived records are self-contained without host-specific local paths.
+
 ## [1.1.0] - 2026-12-22
 
 ### Added
