@@ -928,6 +928,63 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     expect(pendingSummaryFilePath(controller)).toBeUndefined();
   });
 
+  it("TC-FILE-CTL-11: missing summary does not create or modify the target file", async () => {
+    const missing = await startDefault();
+    await missing.controller.onHandoffCommand("absent.md", missing.ctx);
+    await missing.controller.onMessageEnd(summaryPromptEvent(), missing.ctx);
+    await missing.controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, missing.ctx);
+    await missing.controller.onHandoffCommand("", missing.ctx);
+
+    expect(existsSync(join(cwd, "absent.md"))).toBe(false);
+    expect(missing.ctx.newSession).not.toHaveBeenCalled();
+    expect(missing.ctx.navigateTree).toHaveBeenCalledWith("leaf-before-summary", { summarize: false });
+    expect(missing.controller.getState()).toBe("idle");
+
+    const existing = await startDefault();
+    const existingTarget = join(cwd, "existing.md");
+    writeFileSync(existingTarget, "keep me", "utf8");
+    await existing.controller.onHandoffCommand("existing.md", existing.ctx);
+    await existing.controller.onMessageEnd(summaryPromptEvent(), existing.ctx);
+    await existing.controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, existing.ctx);
+    await existing.controller.onHandoffCommand("", existing.ctx);
+
+    expect(readFileSync(existingTarget, "utf8")).toBe("keep me");
+    expect(existing.ctx.newSession).not.toHaveBeenCalled();
+    expect(existing.controller.getState()).toBe("idle");
+  });
+
+  it("TC-FILE-CTL-12: aborted summary does not write the target file", async () => {
+    const { pi, controller, ctx } = await startDefault();
+    await controller.onHandoffCommand("aborted.md", ctx);
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    controller.onSummaryCaptured("partial summary");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: true } as any, ctx);
+    pi.sendUserMessage.mockClear();
+    await controller.onHandoffCommand("", ctx);
+
+    expect(existsSync(join(cwd, "aborted.md"))).toBe(false);
+    expect(ctx.newSession).not.toHaveBeenCalled();
+    expect(ctx.navigateTree).toHaveBeenCalled();
+    expect(controller.getState()).toBe("idle");
+  });
+
+  it("TC-FILE-CTL-13: truncated summary does not write the target file", async () => {
+    const { pi, controller, ctx } = await startDefault({
+      branchEntries: [{ type: "message", message: { role: "assistant", content: [], stopReason: "length" } }],
+    });
+    await controller.onHandoffCommand("truncated.md", ctx);
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    controller.onSummaryCaptured("partial summary");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    pi.sendUserMessage.mockClear();
+    await controller.onHandoffCommand("", ctx);
+
+    expect(existsSync(join(cwd, "truncated.md"))).toBe(false);
+    expect(ctx.newSession).not.toHaveBeenCalled();
+    expect(ctx.navigateTree).toHaveBeenCalled();
+    expect(controller.getState()).toBe("idle");
+  });
+
   it("TC-FILE-CTL-18: clears the path after success and failure so the next cycle writes nothing", async () => {
     const success = await startDefault();
     await success.controller.onHandoffCommand("first.md", success.ctx);
