@@ -56,7 +56,7 @@
 
 | ID | 原子任务与工作项 | 交付物 | 状态 | 提交 | 测试结果 | 验收结果 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T01 | 参数解析：实现 `parseHandoffFileArg(args)`——trim 首尾空白；空字符串/纯空白返回无文件；整段参数作为单个路径（保留内部空格）；不解析引号（引号按字面字符保留）。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
+| T01 | 参数解析：实现 `parseHandoffFileArg(args)`——trim 首尾空白；空字符串/纯空白返回无文件；整段参数作为单个路径（保留内部空格）；不解析引号（引号按字面字符保留）。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 5b211ec | ✅ 通过（TC-FILE-ARG-01 ~ 05；5/5，单元全量 100/100） | ✅ 通过 |
 | T02 | 路径解析：实现 `resolveHandoffFilePath(file, cwd, homeDir?)`——绝对路径原样使用；相对路径基于调用时 `<cwd>` 解析；`~` / `~/...` 展开到当前用户主目录。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T03 | 写入基础：实现 `writeHandoffSummaryFile(filePath, summary)`——`mkdirSync(..., { recursive: true })` 创建最终目标缺失父目录；以 UTF-8 将 `summary` 原样写入最终目标同目录临时文件（独占模式创建）后 `rename` 原子落位（文件不存在则创建、存在则原子替换，不残留旧内容；失败时清理临时文件并保持已有目标文件不变）；覆盖已有文件时保留旧文件权限位（`mode & 0o7777`），新建使用默认 `0o666 & ~umask`；不做 `fsync`；不裁剪、不追加末尾换行、不加标题/时间戳。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T04 | 目标校验与错误：写入前解析并校验目标——用 `lstat` 循环跟随符号链接（含多级链路、相对链接及悬空链接，最多 40 跳，超限报循环错误）定位最终目标，符号链接本身保留；悬空链接的最终目标按“不存在则创建”处理；最终目标是目录或非普通文件时报错；解析/校验/写入/替换失败时清理临时文件且不破坏已有目标文件；错误信息按 D5 格式包含解析后的目标路径（符号链接场景另含最终目标路径）与失败原因，并向上抛出供控制器处理。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
@@ -77,11 +77,11 @@
 
 | ID | 层级 | 原子场景 | 预期结果 | 结果回填 |
 | --- | --- | --- | --- | --- |
-| TC-FILE-ARG-01 | 单元 | `args` 为空字符串 `""` | 视为无文件参数，返回 `undefined` | ⬜ 待运行 |
-| TC-FILE-ARG-02 | 单元 | `args` 仅包含空白字符（空格、tab、换行） | 视为无文件参数，返回 `undefined` | ⬜ 待运行 |
-| TC-FILE-ARG-03 | 单元 | `args` 首尾带空白（如 `"  notes/a.md  "`） | 去除首尾空白，得到 `"notes/a.md"` | ⬜ 待运行 |
-| TC-FILE-ARG-04 | 单元 | `args` 内部含空格（如 `"notes dir/my hand.md"`） | 整段作为单个路径保留，不按空格拆分 | ⬜ 待运行 |
-| TC-FILE-ARG-05 | 单元 | `args` 含单引号或双引号（如 `"\"notes/a.md\""`） | 引号按字面字符保留，不解析/不去除 | ⬜ 待运行 |
+| TC-FILE-ARG-01 | 单元 | `args` 为空字符串 `""` | 视为无文件参数，返回 `undefined` | ✅ 通过 |
+| TC-FILE-ARG-02 | 单元 | `args` 仅包含空白字符（空格、tab、换行） | 视为无文件参数，返回 `undefined` | ✅ 通过 |
+| TC-FILE-ARG-03 | 单元 | `args` 首尾带空白（如 `"  notes/a.md  "`） | 去除首尾空白，得到 `"notes/a.md"` | ✅ 通过 |
+| TC-FILE-ARG-04 | 单元 | `args` 内部含空格（如 `"notes dir/my hand.md"`） | 整段作为单个路径保留，不按空格拆分 | ✅ 通过 |
+| TC-FILE-ARG-05 | 单元 | `args` 含单引号或双引号（如 `"\"notes/a.md\""`） | 引号按字面字符保留，不解析/不去除 | ✅ 通过 |
 
 #### 路径解析（`TC-FILE-PATH`）
 
