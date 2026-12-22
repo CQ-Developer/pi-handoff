@@ -985,6 +985,34 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     expect(controller.getState()).toBe("idle");
   });
 
+  it("TC-FILE-CTL-14: write failure rolls back the old session and restores cached input", async () => {
+    const { pi, controller, ctx, ui, newSessionRecords } = await startDefault();
+    const targetDir = join(cwd, "target-dir");
+    mkdirSync(targetDir);
+
+    await controller.onHandoffCommand("target-dir", ctx);
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    await controller.onInput(
+      { type: "input", text: "cached before write failure", source: "interactive" } as any,
+      ctx,
+    );
+    controller.onSummaryCaptured("doc");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    pi.sendUserMessage.mockClear();
+    await controller.onHandoffCommand("", ctx);
+
+    expect(newSessionRecords).toHaveLength(0);
+    expect(ctx.newSession).not.toHaveBeenCalled();
+    expect(ctx.navigateTree).toHaveBeenCalledWith("leaf-before-summary", { summarize: false });
+    expect(pi.appendEntry).toHaveBeenCalledWith(ROLLBACK_ENTRY_TYPE, {
+      preSummaryLeafId: "leaf-before-summary",
+    });
+    expect(ui.setEditorText).toHaveBeenCalledWith("cached before write failure");
+    expect(controller.getState()).toBe("idle");
+    expect(pendingSummaryFilePath(controller)).toBeUndefined();
+    expect(readdirSync(targetDir)).toEqual([]);
+  });
+
   it("TC-FILE-CTL-18: clears the path after success and failure so the next cycle writes nothing", async () => {
     const success = await startDefault();
     await success.controller.onHandoffCommand("first.md", success.ctx);

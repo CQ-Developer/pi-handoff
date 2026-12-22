@@ -273,10 +273,16 @@ export class HandoffController {
       return;
     }
 
-    try {
-      if (this.pendingSummaryFilePath !== undefined) {
+    if (this.pendingSummaryFilePath !== undefined) {
+      try {
         writeHandoffSummaryFile(this.pendingSummaryFilePath, summaryResult);
+      } catch {
+        await this.finalizeFailure(ctx);
+        return;
       }
+    }
+
+    try {
       const transferState = captureTransferState(this.pi, ctx);
       const parentSessionName = this.pi.getSessionName();
       const result = await completeTransferToNewSession(ctx, {
