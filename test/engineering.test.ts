@@ -65,6 +65,7 @@ describe("TC-ENG-01 engineering skeleton manifest", () => {
       "src/session-transfer.ts",
       "src/settings-ui.ts",
       "src/handoff-controller.ts",
+      "src/summary-file.ts",
     ];
     for (const file of files) {
       expect(existsSync(join(ROOT, file)), file).toBe(true);
