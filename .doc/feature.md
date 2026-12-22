@@ -4,8 +4,6 @@
 
 When Pi Coding Agent works on long-running tasks, the model keeps thinking and calling tools, and context grows continuously. When context usage reaches the threshold, the extension must perform a handoff automatically: ask the model to summarize the current session and start a new session from that summary so work can continue. The default threshold is 90% (config value `0.9`).
 
-Pi source location: `~/project/github/pi`.
-
 Terminology:
 
 - `summary_prompt`: the prompt template that asks the model to summarize the current session.
