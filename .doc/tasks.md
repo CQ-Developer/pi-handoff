@@ -68,7 +68,7 @@
 | T10 | 既有测试更新与回归：更新原 `TC-CTL-18` 参数语义断言及受影响的既有测试（非空参数现在表示目标路径），确认既有单元/e2e 行为用例无回归。 | `test/handoff-controller.test.ts` 及受影响的既有测试 | ✅ 已完成 | f9317d3 | ✅ 通过（TC-FILE-REG-01 ~ 03；单元 136/136，既有 e2e 12 文件 22/22；日志 `/tmp/pi-handoff-t10-unit.log`、`/tmp/pi-handoff-t10-e2e.log`） | ✅ 通过 |
 | T11 | 真实 Pi RPC e2e：新增 `test/e2e/t11-file-output.e2e.test.ts`，覆盖 `TC-FILE-E2E-01` ~ `TC-FILE-E2E-11`（相对/绝对/含空格/`~` 路径、嵌套目录、覆盖、无参数与自动触发不写、streaming、写入失败回滚、摘要失败不写）。 | `test/e2e/t11-file-output.e2e.test.ts` | ✅ 已完成 | 6763800 | ✅ 通过（TC-FILE-E2E-01 ~ 11；e2e 11/11，单元全量 136/136；日志 `/tmp/pi-handoff-t11-e2e.log`、`/tmp/pi-handoff-t11-unit.log`） | ✅ 通过 |
 | T12 | 真实 Pi TUI e2e：在 `test/e2e/t11-file-output.e2e.test.ts` 补充 tmux 用例，覆盖 `TC-FILE-E2E-12` 写入失败时 TUI 错误通知（含路径与原因），并检查目标目录不变、不创建新会话。 | `test/e2e/t11-file-output.e2e.test.ts` | ✅ 已完成 | f51870c | ✅ 通过（TC-FILE-E2E-12；t11 e2e 12/12、定向 1/1，单元全量 136/136；日志 `/tmp/pi-handoff-t12-e2e.log`、`/tmp/pi-handoff-t12-e2e-full.log`、`/tmp/pi-handoff-t12-unit.log`） | ✅ 通过 |
-| T13 | 文档同步：更新 `.doc/feature.md`（命令语法与行为要求）、`.doc/design.md`（模块职责、接口、原子写入流程与通知）、`README.md`（`/handoff <file>` 用法、路径解析、失败行为）。 | `.doc/feature.md`、`.doc/design.md`、`README.md` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
+| T13 | 文档同步：更新 `.doc/feature.md`（命令语法与行为要求）、`.doc/design.md`（模块职责、接口、原子写入流程与通知）、`README.md`（`/handoff <file>` 用法、路径解析、失败行为）。 | `.doc/feature.md`、`.doc/design.md`、`README.md` | ✅ 已完成 | 6ef14c2 | ✅ 通过（文档同步完成；Prettier 检查通过；单元全量 136/136；日志 `/tmp/pi-handoff-t13-unit.log`） | ✅ 通过 |
 | T14 | 全量验证与结果回填：运行 `npm run check`（typecheck、lint、format:check、unit + e2e），确认全部通过；回填本文件所有任务/测试/验收结果与“验证与验收结果回填”汇总；确认无遗留问题。 | 测试日志、`.doc/tasks.md` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 
 ### 测试场景
