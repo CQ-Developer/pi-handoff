@@ -1013,6 +1013,74 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     expect(readdirSync(targetDir)).toEqual([]);
   });
 
+  it("TC-FILE-CTL-15: write failure with UI notifies once with path and reason after rollback", async () => {
+    const { pi, controller, ctx, ui } = await startDefault();
+    const targetDir = join(cwd, "notify-dir");
+    mkdirSync(targetDir);
+
+    let navigateCompleted = false;
+    let notifyAfterNavigate = false;
+    let stateAtNotify: string | undefined;
+    const originalNavigate = ctx.navigateTree;
+    ctx.navigateTree = vi.fn(async (...args: any[]) => {
+      const result = await originalNavigate(...args);
+      navigateCompleted = true;
+      return result;
+    });
+    ui.notify.mockImplementation(() => {
+      notifyAfterNavigate = navigateCompleted;
+      stateAtNotify = controller.getState();
+    });
+
+    await controller.onHandoffCommand("notify-dir", ctx);
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    controller.onSummaryCaptured("doc");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    pi.sendUserMessage.mockClear();
+    await controller.onHandoffCommand("", ctx);
+
+    expect(ctx.newSession).not.toHaveBeenCalled();
+    expect(ui.notify).toHaveBeenCalledTimes(1);
+    expect(ui.notify).toHaveBeenCalledWith(
+      `Failed to write handoff summary to "${targetDir}": target is a directory`,
+      "error",
+    );
+    expect(notifyAfterNavigate).toBe(true);
+    expect(stateAtNotify).toBe("idle");
+  });
+
+  it("TC-FILE-CTL-16: write failure without UI skips notify but still rolls back", async () => {
+    const { pi, controller, ctx, ui, newSessionRecords } = await startDefault({ hasUI: false });
+    const targetDir = join(cwd, "no-ui-dir");
+    mkdirSync(targetDir);
+
+    await controller.onHandoffCommand("no-ui-dir", ctx);
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    controller.onSummaryCaptured("doc");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    pi.sendUserMessage.mockClear();
+    await controller.onHandoffCommand("", ctx);
+
+    expect(ui.notify).not.toHaveBeenCalled();
+    expect(newSessionRecords).toHaveLength(0);
+    expect(ctx.newSession).not.toHaveBeenCalled();
+    expect(ctx.navigateTree).toHaveBeenCalledWith("leaf-before-summary", { summarize: false });
+    expect(pi.appendEntry).toHaveBeenCalledWith(ROLLBACK_ENTRY_TYPE, {
+      preSummaryLeafId: "leaf-before-summary",
+    });
+    expect(controller.getState()).toBe("idle");
+  });
+
+  it("TC-FILE-CTL-17: successful handoff with UI sends no notification", async () => {
+    const { pi, controller, ctx, ui } = await startDefault();
+
+    await controller.onHandoffCommand("ok.md", ctx);
+    await finishManualSummarySuccess(controller, ctx, pi, "ok summary");
+
+    expect(ui.notify).not.toHaveBeenCalled();
+    expect(readFileSync(join(cwd, "ok.md"), "utf8")).toBe("ok summary");
+  });
+
   it("TC-FILE-CTL-18: clears the path after success and failure so the next cycle writes nothing", async () => {
     const success = await startDefault();
     await success.controller.onHandoffCommand("first.md", success.ctx);

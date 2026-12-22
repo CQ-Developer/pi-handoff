@@ -276,8 +276,11 @@ export class HandoffController {
     if (this.pendingSummaryFilePath !== undefined) {
       try {
         writeHandoffSummaryFile(this.pendingSummaryFilePath, summaryResult);
-      } catch {
-        await this.finalizeFailure(ctx);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await this.finalizeFailure(ctx, () => {
+          if (ctx.hasUI) ctx.ui.notify(message, "error");
+        });
         return;
       }
     }
@@ -302,12 +305,13 @@ export class HandoffController {
     }
   }
 
-  private async finalizeFailure(ctx: ExtensionCommandContext): Promise<void> {
+  private async finalizeFailure(ctx: ExtensionCommandContext, onRolledBack?: () => void): Promise<void> {
     try {
       await this.rollbackAndRestore(ctx);
     } finally {
       this.resetCycleState();
     }
+    onRolledBack?.();
   }
 
   private async executeInternalAction(
