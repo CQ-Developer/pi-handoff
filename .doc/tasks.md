@@ -57,7 +57,7 @@
 | ID | 原子任务与工作项 | 交付物 | 状态 | 提交 | 测试结果 | 验收结果 |
 | --- | --- | --- | --- | --- | --- | --- |
 | T01 | 参数解析：实现 `parseHandoffFileArg(args)`——trim 首尾空白；空字符串/纯空白返回无文件；整段参数作为单个路径（保留内部空格）；不解析引号（引号按字面字符保留）。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 5b211ec | ✅ 通过（TC-FILE-ARG-01 ~ 05；5/5，单元全量 100/100） | ✅ 通过 |
-| T02 | 路径解析：实现 `resolveHandoffFilePath(file, cwd, homeDir?)`——绝对路径原样使用；相对路径基于调用时 `<cwd>` 解析；`~` / `~/...` 展开到当前用户主目录。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
+| T02 | 路径解析：实现 `resolveHandoffFilePath(file, cwd, homeDir?)`——绝对路径原样使用；相对路径基于调用时 `<cwd>` 解析；`~` / `~/...` 展开到当前用户主目录。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 720e75e | ✅ 通过（TC-FILE-PATH-01 ~ 04；9/9，单元全量 104/104） | ✅ 通过 |
 | T03 | 写入基础：实现 `writeHandoffSummaryFile(filePath, summary)`——`mkdirSync(..., { recursive: true })` 创建最终目标缺失父目录；以 UTF-8 将 `summary` 原样写入最终目标同目录临时文件（独占模式创建）后 `rename` 原子落位（文件不存在则创建、存在则原子替换，不残留旧内容；失败时清理临时文件并保持已有目标文件不变）；覆盖已有文件时保留旧文件权限位（`mode & 0o7777`），新建使用默认 `0o666 & ~umask`；不做 `fsync`；不裁剪、不追加末尾换行、不加标题/时间戳。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T04 | 目标校验与错误：写入前解析并校验目标——用 `lstat` 循环跟随符号链接（含多级链路、相对链接及悬空链接，最多 40 跳，超限报循环错误）定位最终目标，符号链接本身保留；悬空链接的最终目标按“不存在则创建”处理；最终目标是目录或非普通文件时报错；解析/校验/写入/替换失败时清理临时文件且不破坏已有目标文件；错误信息按 D5 格式包含解析后的目标路径（符号链接场景另含最终目标路径）与失败原因，并向上抛出供控制器处理。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T05 | 控制器参数接入与周期状态：移除“任何非空参数直接忽略”的旧行为；手动 `/handoff <file>` 按调用时 `ctx.cwd` 解析并记录路径；空闲与 streaming 均可用；`/handoff` 无参数与自动触发不记录路径；handoff 进行中重复命令被忽略且不覆盖当前路径；周期结束/重置时清空路径；内部空参数 `/handoff` 不丢失已记录路径。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
@@ -87,10 +87,10 @@
 
 | ID | 层级 | 原子场景 | 预期结果 | 结果回填 |
 | --- | --- | --- | --- | --- |
-| TC-FILE-PATH-01 | 单元 | 绝对路径（如 `/tmp/.../out.md`） | 原样作为目标路径，不拼接 `<cwd>` | ⬜ 待运行 |
-| TC-FILE-PATH-02 | 单元 | 相对路径（如 `notes/sub/out.md`） | 解析为 `<cwd>/notes/sub/out.md` | ⬜ 待运行 |
-| TC-FILE-PATH-03 | 单元 | `~/handoffs/out.md` | 展开并解析为 `<homeDir>/handoffs/out.md` | ⬜ 待运行 |
-| TC-FILE-PATH-04 | 单元 | 单独的 `~` | 解析为 `<homeDir>` 目录路径 | ⬜ 待运行 |
+| TC-FILE-PATH-01 | 单元 | 绝对路径（如 `/tmp/.../out.md`） | 原样作为目标路径，不拼接 `<cwd>` | ✅ 通过 |
+| TC-FILE-PATH-02 | 单元 | 相对路径（如 `notes/sub/out.md`） | 解析为 `<cwd>/notes/sub/out.md` | ✅ 通过 |
+| TC-FILE-PATH-03 | 单元 | `~/handoffs/out.md` | 展开并解析为 `<homeDir>/handoffs/out.md` | ✅ 通过 |
+| TC-FILE-PATH-04 | 单元 | 单独的 `~` | 解析为 `<homeDir>` 目录路径 | ✅ 通过 |
 
 #### 文件写入（`TC-FILE-WRITE`）
 
