@@ -30,6 +30,8 @@ Requirements are in [`feature.md`](./feature.md). This document records the arch
 - Pi provides an append-only context cleanup mechanism: a `context_edit` entry with `replacement: null` excludes a target message (user / assistant / toolResult / custom_message) from later model context and projections; it can be submitted via a `turn_end` or `agent_before_settle` boundary draft. The mechanism does not modify original session JSONL entries, and TUI history rendering still follows original entries.
 - Final failure determination must distinguish retries from aborts: cleanup must not happen on the first error (a retry might succeed); final non-aborted failures can submit cleanup in `agent_before_settle`, while aborted paths skip `agent_before_settle` and need handling at boundaries such as `turn_end` with `outcome: "aborted"`.
 
+> Note: The `context_edit` cleanup mechanism above is platform research only; the implemented rollback uses the session-tree rollback described in Section 1.4 (`ctx.navigateTree` + `pi-handoff-rollback` marker + editor restoration), not `context_edit` cleanup.
+
 #### 1.2.3 Summary Request: Forced Structured Tool Call and Provider Payload Mapping
 
 - Summary results are no longer parsed from assistant text, but returned by forcing the model to call the dedicated `handoff_summary` tool with JSON arguments `{ summary: string }`.
@@ -250,6 +252,7 @@ pi-handoff/
     ├── engineering.test.ts
     └── e2e/                  # real Pi CLI + local mock model server + tmux TUI tests
                               # includes f01 system order, f02 session name, f03 unsolicited summary rejection
+                              # and t11 file output (RPC + TUI)
 ```
 
 Module responsibilities:
