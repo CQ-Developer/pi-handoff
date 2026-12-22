@@ -42,17 +42,17 @@ Requirements are in [`feature.md`](./feature.md). This document records the arch
 - `before_provider_request` can replace the raw payload finally sent to the provider; each chat adapter invokes it through `options.onPayload` after request parameter construction and before sending. All built-in chat adapters support this callback.
 - Verified forced `handoff_summary` call mappings for Pi's built-in chat APIs:
 
-| API | Fields modified in `before_provider_request` |
-|---|---|
-| `openai-completions` | `payload.tool_choice = { type: "function", function: { name: "handoff_summary" } }` |
-| `openai-responses` / `azure-openai-responses` | `payload.tool_choice = { type: "function", name: "handoff_summary" }` |
-| `anthropic-messages` | `payload.tool_choice = { type: "tool", name: "handoff_summary" }` |
-| `google-generative-ai` / `google-vertex` | `payload.config.toolConfig.functionCallingConfig = { mode: "ANY", allowedFunctionNames: ["handoff_summary"] }` |
-| `google-interactions` | `payload.generation_config.tool_choice = { allowed_tools: { mode: "any", tools: ["handoff_summary"] } }` |
-| `mistral-conversations` | `payload.toolChoice = { type: "function", function: { name: "handoff_summary" } }` (camelCase during `onPayload`, converted to wire field `tool_choice` before sending) |
-| `bedrock-converse-stream` | Keep `toolConfig.tools`; set `payload.toolConfig.toolChoice = { tool: { name: "handoff_summary" } }` |
-| `pi-messages` | `payload.options.toolChoice = { type: "function", function: { name: "handoff_summary" } }` |
-| `openai-codex-responses` | The type only supports `auto/none/required`, so named tool choice cannot be confirmed; fall back to narrowing `payload.tools` to only the `handoff_summary` declaration and setting `payload.tool_choice = "required"` |
+| API                                           | Fields modified in `before_provider_request`                                                                                                                                                                           |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openai-completions`                          | `payload.tool_choice = { type: "function", function: { name: "handoff_summary" } }`                                                                                                                                    |
+| `openai-responses` / `azure-openai-responses` | `payload.tool_choice = { type: "function", name: "handoff_summary" }`                                                                                                                                                  |
+| `anthropic-messages`                          | `payload.tool_choice = { type: "tool", name: "handoff_summary" }`                                                                                                                                                      |
+| `google-generative-ai` / `google-vertex`      | `payload.config.toolConfig.functionCallingConfig = { mode: "ANY", allowedFunctionNames: ["handoff_summary"] }`                                                                                                         |
+| `google-interactions`                         | `payload.generation_config.tool_choice = { allowed_tools: { mode: "any", tools: ["handoff_summary"] } }`                                                                                                               |
+| `mistral-conversations`                       | `payload.toolChoice = { type: "function", function: { name: "handoff_summary" } }` (camelCase during `onPayload`, converted to wire field `tool_choice` before sending)                                                |
+| `bedrock-converse-stream`                     | Keep `toolConfig.tools`; set `payload.toolConfig.toolChoice = { tool: { name: "handoff_summary" } }`                                                                                                                   |
+| `pi-messages`                                 | `payload.options.toolChoice = { type: "function", function: { name: "handoff_summary" } }`                                                                                                                             |
+| `openai-codex-responses`                      | The type only supports `auto/none/required`, so named tool choice cannot be confirmed; fall back to narrowing `payload.tools` to only the `handoff_summary` declaration and setting `payload.tool_choice = "required"` |
 
 - `pi-ai`'s `KnownApi` defines 11 built-in chat APIs: `openai-completions`, `openai-responses`, `azure-openai-responses`, `openai-codex-responses`, `anthropic-messages`, `google-generative-ai`, `google-vertex`, `google-interactions`, `mistral-conversations`, `bedrock-converse-stream`, `pi-messages`.
 - When a custom provider specifies an API type via `models.json` or `ProviderConfig.api`, it uses one of the built-in API implementations above (commonly `openai-completions` or `anthropic-messages`), so it is covered by the table.
@@ -285,9 +285,7 @@ interface LoadedHandoffSettings {
 
 const DEFAULT_HANDOFF_CONFIG: HandoffConfig; // fallback for the assembly layer before config is loaded
 
-function loadHandoffSettings(
-  ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">
-): LoadedHandoffSettings;
+function loadHandoffSettings(ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">): LoadedHandoffSettings;
 
 function writeHandoffConfig(config: HandoffConfig): void; // throws on failure
 
@@ -305,12 +303,14 @@ function clampThreshold(value: number): number; // pure function
 ```ts
 const HANDOFF_SUMMARY_TOOL_NAME = "handoff_summary";
 
-function createHandoffSummaryTool(
-  onSummary: (summary: string) => void
-): ToolDefinition;
+function createHandoffSummaryTool(onSummary: (summary: string) => void): ToolDefinition;
 
 function formatHandoffSummaryCall(args: unknown, options: HandoffSummaryRenderOptions, theme: Theme): string;
-function formatHandoffSummaryResult(result: { content: Array<{ type: string; text?: string }> }, isError: boolean, theme: Theme): string | undefined;
+function formatHandoffSummaryResult(
+  result: { content: Array<{ type: string; text?: string }> },
+  isError: boolean,
+  theme: Theme,
+): string | undefined;
 ```
 
 - Tool name `handoff_summary`, permanently active (does not set `defaultActive: false` at registration).
@@ -324,10 +324,7 @@ function formatHandoffSummaryResult(result: { content: Array<{ type: string; tex
 ### 4.3 `providers.ts`
 
 ```ts
-function forceSummaryToolChoice(
-  api: string,
-  payload: unknown
-): unknown | undefined;
+function forceSummaryToolChoice(api: string, payload: unknown): unknown | undefined;
 ```
 
 - Pure function independent of Pi events or context; takes the API name and raw payload, modifies per the mappings in 1.2.3, and returns the modified payload.
@@ -405,16 +402,16 @@ function captureTransferState(pi: ExtensionAPI, ctx: ExtensionContext): Transfer
 function restoreTransferState(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
-  reason?: SessionStartEvent["reason"]
+  reason?: SessionStartEvent["reason"],
 ): Promise<void>;
 function completeTransferToNewSession(
   ctx: ExtensionCommandContext,
-  input: NewSessionTransferInput
+  input: NewSessionTransferInput,
 ): Promise<{ cancelled: boolean }>;
 function rollbackFailedSummary(
   pi: ExtensionAPI,
   ctx: ExtensionCommandContext,
-  input: { preSummaryLeafId: string; cachedMessages: CachedUserMessage[] }
+  input: { preSummaryLeafId: string; cachedMessages: CachedUserMessage[] },
 ): Promise<void>;
 ```
 
@@ -432,7 +429,7 @@ function registerHandoffSettingsCommand(
   options: {
     getConfig(): HandoffConfig;
     saveConfig(next: HandoffConfig): Promise<void> | void;
-  }
+  },
 ): void;
 ```
 

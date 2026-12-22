@@ -218,7 +218,7 @@ The config file path is `~/.pi/agent/pi-handoff/handoff.json`.
 Default config:
 
 ```json
-{"auto":true,"threshold":0.9}
+{ "auto": true, "threshold": 0.9 }
 ```
 
 - `threshold` range is `0.7`–`0.95`.
