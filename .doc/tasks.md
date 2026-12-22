@@ -63,7 +63,7 @@
 | T05 | 控制器参数接入与周期状态：移除“任何非空参数直接忽略”的旧行为；手动 `/handoff <file>` 按调用时 `ctx.cwd` 解析并记录路径；空闲与 streaming 均可用；`/handoff` 无参数与自动触发不记录路径；handoff 进行中重复命令被忽略且不覆盖当前路径；周期结束/重置时清空路径；内部空参数 `/handoff` 不丢失已记录路径。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | 16bf9d5 | ✅ 通过（TC-FILE-CTL-01、06 及 03~05、08、18 路径状态断言；29/29，单元全量 126/126；原 TC-CTL-18 参数断言已同步更新） | ✅ 通过 |
 | T06 | 成功路径写入时机：在 `finalizeSuccess` 确认 summary 成功后、调用 `newSession` 前写入文件；写入成功后继续现有 transfer 与新会话创建；后续 `newSession` 取消或抛错时已写入文件保留；新会话仍收到原始 `summary_result` 并保持既有状态继承。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | eb91165 | ✅ 通过（TC-FILE-CTL-02 ~ 05、07 ~ 10、18；32/32，单元全量 129/129） | ✅ 通过 |
 | T07 | 摘要失败不写文件：摘要未调用工具、被中止或 `stopReason: "length"` 时保持现有失败回滚流程，且不创建/不修改目标文件。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | ead9389 | ✅ 通过（TC-FILE-CTL-11 ~ 13；35/35，单元全量 132/132） | ✅ 通过 |
-| T08 | 写入失败回滚：写入抛错时不调用 `newSession`，既有目标文件保持不变，按现有流程回滚旧会话摘要分支、追加 `pi-handoff-rollback`、恢复缓存输入到编辑器，并清理控制器状态。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
+| T08 | 写入失败回滚：写入抛错时不调用 `newSession`，既有目标文件保持不变，按现有流程回滚旧会话摘要分支、追加 `pi-handoff-rollback`、恢复缓存输入到编辑器，并清理控制器状态。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | 1714e9c | ✅ 通过（TC-FILE-CTL-14；36/36，单元全量 133/133） | ✅ 通过 |
 | T09 | 通知策略：仅当 `ctx.hasUI` 为真且写入失败时，在回滚完成后调用一次 `ctx.ui.notify` 显示错误通知，消息直接使用写入错误文本（包含解析后的目标路径与失败原因，符号链接场景另含最终目标路径）；handoff 成功不发送额外通知；非 TUI 模式不调用通知、无额外输出。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T10 | 既有测试更新与回归：更新原 `TC-CTL-18` 参数语义断言及受影响的既有测试（非空参数现在表示目标路径），确认既有单元/e2e 行为用例无回归。 | `test/handoff-controller.test.ts` 及受影响的既有测试 | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T11 | 真实 Pi RPC e2e：新增 `test/e2e/t11-file-output.e2e.test.ts`，覆盖 `TC-FILE-E2E-01` ~ `TC-FILE-E2E-11`（相对/绝对/含空格/`~` 路径、嵌套目录、覆盖、无参数与自动触发不写、streaming、写入失败回滚、摘要失败不写）。 | `test/e2e/t11-file-output.e2e.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
@@ -128,7 +128,7 @@
 | TC-FILE-CTL-11 | 单元 | 摘要失败（模型未调用 `handoff_summary`） | 不创建/不修改目标文件；不调用 `newSession`；按现有流程回滚；状态回到 `idle` | ✅ 通过 |
 | TC-FILE-CTL-12 | 单元 | 摘要请求被中止（aborted） | 不写文件；不调用 `newSession`；按现有流程回滚；状态回到 `idle` | ✅ 通过 |
 | TC-FILE-CTL-13 | 单元 | 摘要响应 `stopReason: "length"` 且已有部分 summary | 不写文件；不调用 `newSession`；按现有流程回滚；状态回到 `idle` | ✅ 通过 |
-| TC-FILE-CTL-14 | 单元 | 写入失败（目标为目录） | 不调用 `newSession`；调用 `navigateTree(preSummaryLeafId)`、追加回滚标记、恢复缓存输入；状态回到 `idle` | ⬜ 待运行 |
+| TC-FILE-CTL-14 | 单元 | 写入失败（目标为目录） | 不调用 `newSession`；调用 `navigateTree(preSummaryLeafId)`、追加回滚标记、恢复缓存输入；状态回到 `idle` | ✅ 通过 |
 | TC-FILE-CTL-15 | 单元 | 写入失败且 `ctx.hasUI` 为真 | 回滚完成后 `ctx.ui.notify` 被调用一次，级别为 `error`，消息包含解析后的目标路径与失败原因（符合 D5 格式） | ⬜ 待运行 |
 | TC-FILE-CTL-16 | 单元 | 写入失败且 `ctx.hasUI` 为假 | 不调用 `notify`；仍执行回滚与状态清理 | ⬜ 待运行 |
 | TC-FILE-CTL-17 | 单元 | handoff 成功且 `ctx.hasUI` 为真 | 不调用 `notify`，不显示额外成功通知 | ⬜ 待运行 |
