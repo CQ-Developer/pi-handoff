@@ -3,6 +3,5 @@ package-lock.json
 coverage/
 dist/
 .doc/
-.verify/
 .playwright-cli/
 .git/

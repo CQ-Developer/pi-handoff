@@ -8,7 +8,6 @@ export default tseslint.config(
       "coverage/**",
       "dist/**",
       ".doc/**",
-      ".verify/**",
       ".playwright-cli/**",
       "package-lock.json",
     ],
