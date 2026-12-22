@@ -1,9 +1,0 @@
-
- RUN  v4.1.12 /home/chen/project/mine/pi-handoff
-
-
- Test Files  1 passed (1)
-      Tests  7 passed | 16 skipped (23)
-   Start at  20:04:31
-   Duration  265ms (transform 45ms, setup 0ms, import 65ms, tests 17ms, environment 0ms)
-
