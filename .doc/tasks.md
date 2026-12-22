@@ -60,7 +60,7 @@
 | T02 | 路径解析：实现 `resolveHandoffFilePath(file, cwd, homeDir?)`——绝对路径原样使用；相对路径基于调用时 `<cwd>` 解析；`~` / `~/...` 展开到当前用户主目录。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 720e75e | ✅ 通过（TC-FILE-PATH-01 ~ 04；9/9，单元全量 104/104） | ✅ 通过 |
 | T03 | 写入基础：实现 `writeHandoffSummaryFile(filePath, summary)`——`mkdirSync(..., { recursive: true })` 创建最终目标缺失父目录；以 UTF-8 将 `summary` 原样写入最终目标同目录临时文件（独占模式创建）后 `rename` 原子落位（文件不存在则创建、存在则原子替换，不残留旧内容；失败时清理临时文件并保持已有目标文件不变）；覆盖已有文件时保留旧文件权限位（`mode & 0o7777`），新建使用默认 `0o666 & ~umask`；不做 `fsync`；不裁剪、不追加末尾换行、不加标题/时间戳。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 193df14 | ✅ 通过（TC-FILE-WRITE-01 ~ 05、11、14；16/16，单元全量 111/111） | ✅ 通过 |
 | T04 | 目标校验与错误：写入前解析并校验目标——用 `lstat` 循环跟随符号链接（含多级链路、相对链接及悬空链接，最多 40 跳，超限报循环错误）定位最终目标，符号链接本身保留；悬空链接的最终目标按“不存在则创建”处理；最终目标是目录或非普通文件时报错；解析/校验/写入/替换失败时清理临时文件且不破坏已有目标文件；错误信息按 D5 格式包含解析后的目标路径（符号链接场景另含最终目标路径）与失败原因，并向上抛出供控制器处理。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 600cd81 | ✅ 通过（TC-FILE-WRITE-06 ~ 10、12、13；23/23，单元全量 118/118） | ✅ 通过 |
-| T05 | 控制器参数接入与周期状态：移除“任何非空参数直接忽略”的旧行为；手动 `/handoff <file>` 按调用时 `ctx.cwd` 解析并记录路径；空闲与 streaming 均可用；`/handoff` 无参数与自动触发不记录路径；handoff 进行中重复命令被忽略且不覆盖当前路径；周期结束/重置时清空路径；内部空参数 `/handoff` 不丢失已记录路径。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
+| T05 | 控制器参数接入与周期状态：移除“任何非空参数直接忽略”的旧行为；手动 `/handoff <file>` 按调用时 `ctx.cwd` 解析并记录路径；空闲与 streaming 均可用；`/handoff` 无参数与自动触发不记录路径；handoff 进行中重复命令被忽略且不覆盖当前路径；周期结束/重置时清空路径；内部空参数 `/handoff` 不丢失已记录路径。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | 16bf9d5 | ✅ 通过（TC-FILE-CTL-01、06 及 03~05、08、18 路径状态断言；29/29，单元全量 126/126；原 TC-CTL-18 参数断言已同步更新） | ✅ 通过 |
 | T06 | 成功路径写入时机：在 `finalizeSuccess` 确认 summary 成功后、调用 `newSession` 前写入文件；写入成功后继续现有 transfer 与新会话创建；后续 `newSession` 取消或抛错时已写入文件保留；新会话仍收到原始 `summary_result` 并保持既有状态继承。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T07 | 摘要失败不写文件：摘要未调用工具、被中止或 `stopReason: "length"` 时保持现有失败回滚流程，且不创建/不修改目标文件。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T08 | 写入失败回滚：写入抛错时不调用 `newSession`，既有目标文件保持不变，按现有流程回滚旧会话摘要分支、追加 `pi-handoff-rollback`、恢复缓存输入到编辑器，并清理控制器状态。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
@@ -115,12 +115,12 @@
 
 | ID | 层级 | 原子场景 | 预期结果 | 结果回填 |
 | --- | --- | --- | --- | --- |
-| TC-FILE-CTL-01 | 单元 | 空闲时执行 `/handoff notes/a.md` | 进入 `summaryPending` 并发送 summary prompt；路径按调用时 `<cwd>` 解析并记录 | ⬜ 待运行 |
+| TC-FILE-CTL-01 | 单元 | 空闲时执行 `/handoff notes/a.md` | 进入 `summaryPending` 并发送 summary prompt；路径按调用时 `<cwd>` 解析并记录 | ✅ 通过 |
 | TC-FILE-CTL-02 | 单元 | streaming 时执行 `/handoff notes/a.md` | 以 `deliverAs: "steer"` 发送 summary prompt；成功后写入该目标文件 | ⬜ 待运行 |
 | TC-FILE-CTL-03 | 单元 | 无参数 `/handoff` 成功完成 | 不设置输出路径、不写任何文件；原手动 handoff 流程不变 | ⬜ 待运行 |
 | TC-FILE-CTL-04 | 单元 | 工具调用触发（自动）成功完成 | 不写任何文件；原自动 handoff 流程不变 | ⬜ 待运行 |
 | TC-FILE-CTL-05 | 单元 | 用户输入触发（自动）成功完成 | 不写任何文件；缓存输入与新会话消息顺序保持原行为 | ⬜ 待运行 |
-| TC-FILE-CTL-06 | 单元 | handoff 进行中（`summaryPending` / `summarizing` / `finalizing`）再次执行 `/handoff other.md` | 重复命令被忽略；当前周期的待写路径不被覆盖 | ⬜ 待运行 |
+| TC-FILE-CTL-06 | 单元 | handoff 进行中（`summaryPending` / `summarizing` / `finalizing`）再次执行 `/handoff other.md` | 重复命令被忽略；当前周期的待写路径不被覆盖 | ✅ 通过 |
 | TC-FILE-CTL-07 | 单元 | 手动 `/handoff <file>` 成功完成 | 文件在 `newSession` 调用前写入且内容为原始 `summary`；新会话仍收到原始 `summary_result` 与既有 transfer 状态 | ⬜ 待运行 |
 | TC-FILE-CTL-08 | 单元 | `/handoff <file>` 后总结期间用户输入被缓存 | 内部空参数 `/handoff` 完成收尾时保留待写路径；文件写入；新会话收到 `summary_result` + 缓存消息 | ⬜ 待运行 |
 | TC-FILE-CTL-09 | 单元 | 写入成功后 `newSession` 取消 | 已写入文件保留；回滚旧会话并恢复缓存输入；状态回到 `idle` | ⬜ 待运行 |
