@@ -1,22 +1,22 @@
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
+  readdirSync,
+  readlinkSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  parseHandoffFileArg,
-  resolveHandoffFilePath,
-  writeHandoffSummaryFile,
-} from "../src/summary-file.ts";
+import { parseHandoffFileArg, resolveHandoffFilePath, writeHandoffSummaryFile } from "../src/summary-file.ts";
 
 let root: string;
 
@@ -68,9 +68,7 @@ describe("resolveHandoffFilePath (TC-FILE-PATH)", () => {
   });
 
   it("TC-FILE-PATH-03: expands ~/ against homeDir", () => {
-    expect(resolveHandoffFilePath("~/handoffs/out.md", cwd, homeDir)).toBe(
-      "/home/tester/handoffs/out.md",
-    );
+    expect(resolveHandoffFilePath("~/handoffs/out.md", cwd, homeDir)).toBe("/home/tester/handoffs/out.md");
   });
 
   it("TC-FILE-PATH-04: expands bare ~ to homeDir", () => {
@@ -148,5 +146,125 @@ describe("writeHandoffSummaryFile (TC-FILE-WRITE)", () => {
     expect(readFileSync(target, "utf8")).toBe("new");
     expect(statSync(target).mode & 0o7777).toBe(0o640);
     expect(readdirSync(dirname(target)).filter((name) => name.startsWith(".handoff-"))).toEqual([]);
+  });
+
+  it("TC-FILE-WRITE-06: follows a multi-level symlink and preserves the link", () => {
+    const realDir = join(root, "real");
+    const linkDir = join(root, "links");
+    mkdirSync(realDir, { recursive: true });
+    mkdirSync(linkDir, { recursive: true });
+    const realTarget = join(realDir, "out.md");
+    writeFileSync(realTarget, "old", "utf8");
+    const middle = join(linkDir, "middle");
+    const outer = join(linkDir, "outer");
+    symlinkSync("../real/out.md", middle);
+    symlinkSync("middle", outer);
+
+    writeHandoffSummaryFile(outer, "through link");
+
+    expect(readFileSync(realTarget, "utf8")).toBe("through link");
+    expect(readFileSync(outer, "utf8")).toBe("through link");
+    expect(lstatSync(outer).isSymbolicLink()).toBe(true);
+    expect(readlinkSync(outer)).toBe("middle");
+    expect(lstatSync(middle).isSymbolicLink()).toBe(true);
+    expect(readlinkSync(middle)).toBe("../real/out.md");
+    expect(readdirSync(realDir).filter((name) => name.startsWith(".handoff-"))).toEqual([]);
+  });
+
+  it("TC-FILE-WRITE-07: rejects a directory target without modifying it", () => {
+    const target = join(root, "target-dir");
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, "keep.txt"), "keep", "utf8");
+
+    expect(() => writeHandoffSummaryFile(target, "nope")).toThrow(/target is a directory/);
+    expect(readdirSync(target)).toEqual(["keep.txt"]);
+    expect(readFileSync(join(target, "keep.txt"), "utf8")).toBe("keep");
+    expect(readdirSync(root).filter((name) => name.startsWith(".handoff-"))).toEqual([]);
+  });
+
+  it("TC-FILE-WRITE-08: rejects a FIFO target without blocking or damaging it", () => {
+    if (process.platform === "win32") return;
+    const target = join(root, "pipe.fifo");
+    const result = spawnSync("mkfifo", [target]);
+    if (result.status !== 0) return;
+
+    expect(() => writeHandoffSummaryFile(target, "nope")).toThrow(/target is not a regular file/);
+    expect(lstatSync(target).isFIFO()).toBe(true);
+    expect(readdirSync(root).filter((name) => name.startsWith(".handoff-"))).toEqual([]);
+  });
+
+  it("TC-FILE-WRITE-09: fails when a parent path component is a regular file", () => {
+    const blocker = join(root, "blocker");
+    writeFileSync(blocker, "blocker", "utf8");
+    const target = join(blocker, "out.md");
+
+    expect(() => writeHandoffSummaryFile(target, "nope")).toThrow(/Failed to write handoff summary/);
+    expect(readFileSync(blocker, "utf8")).toBe("blocker");
+    expect(readdirSync(root).filter((name) => name.startsWith(".handoff-"))).toEqual([]);
+  });
+
+  it("TC-FILE-WRITE-10: includes resolved path, final target, and reason in errors", () => {
+    const dirTarget = join(root, "dir-target");
+    mkdirSync(dirTarget);
+    let directoryError: Error | undefined;
+    try {
+      writeHandoffSummaryFile(dirTarget, "nope");
+    } catch (error) {
+      directoryError = error as Error;
+    }
+    expect(directoryError?.message).toBe(
+      `Failed to write handoff summary to "${dirTarget}": target is a directory`,
+    );
+
+    const link = join(root, "link-to-dir");
+    symlinkSync(dirTarget, link);
+    expect(() => writeHandoffSummaryFile(link, "nope")).toThrow(
+      `Failed to write handoff summary to "${link}" (target: "${dirTarget}"): target is a directory`,
+    );
+
+    const blocker = join(root, "blocker-file");
+    writeFileSync(blocker, "x", "utf8");
+    const blockedTarget = join(blocker, "out.md");
+    expect(() => writeHandoffSummaryFile(blockedTarget, "nope")).toThrow(
+      new RegExp(
+        `Failed to write handoff summary to "${blockedTarget.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}": .+`,
+      ),
+    );
+  });
+
+  it("TC-FILE-WRITE-12: creates the final target of a dangling symlink and preserves the link", () => {
+    const linkDir = join(root, "dangling-links");
+    mkdirSync(linkDir, { recursive: true });
+    const finalTarget = join(root, "created", "nested", "out.md");
+    const middle = join(linkDir, "middle");
+    const outer = join(linkDir, "outer");
+    symlinkSync("../created/nested/out.md", middle);
+    symlinkSync("middle", outer);
+
+    writeHandoffSummaryFile(outer, "created through dangling link");
+
+    expect(readFileSync(finalTarget, "utf8")).toBe("created through dangling link");
+    expect(readFileSync(outer, "utf8")).toBe("created through dangling link");
+    expect(lstatSync(outer).isSymbolicLink()).toBe(true);
+    expect(readlinkSync(outer)).toBe("middle");
+    expect(lstatSync(middle).isSymbolicLink()).toBe(true);
+    expect(readlinkSync(middle)).toBe("../created/nested/out.md");
+    expect(readdirSync(dirname(finalTarget)).filter((name) => name.startsWith(".handoff-"))).toEqual([]);
+  });
+
+  it("TC-FILE-WRITE-13: rejects a symlink cycle without touching files", () => {
+    const first = join(root, "cycle-a");
+    const second = join(root, "cycle-b");
+    symlinkSync("cycle-b", first);
+    symlinkSync("cycle-a", second);
+
+    expect(() => writeHandoffSummaryFile(first, "nope")).toThrow(
+      new RegExp(
+        `Failed to write handoff summary to "${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}": symbolic link cycle detected`,
+      ),
+    );
+    expect(lstatSync(first).isSymbolicLink()).toBe(true);
+    expect(lstatSync(second).isSymbolicLink()).toBe(true);
+    expect(readdirSync(root).filter((name) => name.startsWith(".handoff-"))).toEqual([]);
   });
 });
