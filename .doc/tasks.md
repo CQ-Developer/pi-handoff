@@ -56,20 +56,20 @@
 
 | ID | 原子任务与工作项 | 交付物 | 状态 | 提交 | 测试结果 | 验收结果 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T01 | 参数解析：实现 `parseHandoffFileArg(args)`——trim 首尾空白；空字符串/纯空白返回无文件；整段参数作为单个路径（保留内部空格）；不解析引号（引号按字面字符保留）。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 5b211ec | ✅ 通过（TC-FILE-ARG-01 ~ 05；5/5，单元全量 100/100） | ✅ 通过 |
-| T02 | 路径解析：实现 `resolveHandoffFilePath(file, cwd, homeDir?)`——绝对路径原样使用；相对路径基于调用时 `<cwd>` 解析；`~` / `~/...` 展开到当前用户主目录。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 720e75e | ✅ 通过（TC-FILE-PATH-01 ~ 04；9/9，单元全量 104/104） | ✅ 通过 |
-| T03 | 写入基础：实现 `writeHandoffSummaryFile(filePath, summary)`——`mkdirSync(..., { recursive: true })` 创建最终目标缺失父目录；以 UTF-8 将 `summary` 原样写入最终目标同目录临时文件（独占模式创建）后 `rename` 原子落位（文件不存在则创建、存在则原子替换，不残留旧内容；失败时清理临时文件并保持已有目标文件不变）；覆盖已有文件时保留旧文件权限位（`mode & 0o7777`），新建使用默认 `0o666 & ~umask`；不做 `fsync`；不裁剪、不追加末尾换行、不加标题/时间戳。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 193df14 | ✅ 通过（TC-FILE-WRITE-01 ~ 05、11、14；16/16，单元全量 111/111） | ✅ 通过 |
-| T04 | 目标校验与错误：写入前解析并校验目标——用 `lstat` 循环跟随符号链接（含多级链路、相对链接及悬空链接，最多 40 跳，超限报循环错误）定位最终目标，符号链接本身保留；悬空链接的最终目标按“不存在则创建”处理；最终目标是目录或非普通文件时报错；解析/校验/写入/替换失败时清理临时文件且不破坏已有目标文件；错误信息按 D5 格式包含解析后的目标路径（符号链接场景另含最终目标路径）与失败原因，并向上抛出供控制器处理。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 600cd81 | ✅ 通过（TC-FILE-WRITE-06 ~ 10、12、13；23/23，单元全量 118/118） | ✅ 通过 |
-| T05 | 控制器参数接入与周期状态：移除“任何非空参数直接忽略”的旧行为；手动 `/handoff <file>` 按调用时 `ctx.cwd` 解析并记录路径；空闲与 streaming 均可用；`/handoff` 无参数与自动触发不记录路径；handoff 进行中重复命令被忽略且不覆盖当前路径；周期结束/重置时清空路径；内部空参数 `/handoff` 不丢失已记录路径。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | 16bf9d5 | ✅ 通过（TC-FILE-CTL-01、06 及 03~05、08、18 路径状态断言；29/29，单元全量 126/126；原 TC-CTL-18 参数断言已同步更新） | ✅ 通过 |
-| T06 | 成功路径写入时机：在 `finalizeSuccess` 确认 summary 成功后、调用 `newSession` 前写入文件；写入成功后继续现有 transfer 与新会话创建；后续 `newSession` 取消或抛错时已写入文件保留；新会话仍收到原始 `summary_result` 并保持既有状态继承。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | eb91165 | ✅ 通过（TC-FILE-CTL-02 ~ 05、07 ~ 10、18；32/32，单元全量 129/129） | ✅ 通过 |
-| T07 | 摘要失败不写文件：摘要未调用工具、被中止或 `stopReason: "length"` 时保持现有失败回滚流程，且不创建/不修改目标文件。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | ead9389 | ✅ 通过（TC-FILE-CTL-11 ~ 13；35/35，单元全量 132/132） | ✅ 通过 |
-| T08 | 写入失败回滚：写入抛错时不调用 `newSession`，既有目标文件保持不变，按现有流程回滚旧会话摘要分支、追加 `pi-handoff-rollback`、恢复缓存输入到编辑器，并清理控制器状态。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | 1714e9c | ✅ 通过（TC-FILE-CTL-14；36/36，单元全量 133/133） | ✅ 通过 |
-| T09 | 通知策略：仅当 `ctx.hasUI` 为真且写入失败时，在回滚完成后调用一次 `ctx.ui.notify` 显示错误通知，消息直接使用写入错误文本（包含解析后的目标路径与失败原因，符号链接场景另含最终目标路径）；handoff 成功不发送额外通知；非 TUI 模式不调用通知、无额外输出。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | f8e6740 | ✅ 通过（TC-FILE-CTL-15 ~ 17；39/39，单元全量 136/136） | ✅ 通过 |
-| T10 | 既有测试更新与回归：更新原 `TC-CTL-18` 参数语义断言及受影响的既有测试（非空参数现在表示目标路径），确认既有单元/e2e 行为用例无回归。 | `test/handoff-controller.test.ts` 及受影响的既有测试 | ✅ 已完成 | f9317d3 | ✅ 通过（TC-FILE-REG-01 ~ 03；单元 136/136，既有 e2e 12 文件 22/22；日志 `/tmp/pi-handoff-t10-unit.log`、`/tmp/pi-handoff-t10-e2e.log`） | ✅ 通过 |
-| T11 | 真实 Pi RPC e2e：新增 `test/e2e/t11-file-output.e2e.test.ts`，覆盖 `TC-FILE-E2E-01` ~ `TC-FILE-E2E-11`（相对/绝对/含空格/`~` 路径、嵌套目录、覆盖、无参数与自动触发不写、streaming、写入失败回滚、摘要失败不写）。 | `test/e2e/t11-file-output.e2e.test.ts` | ✅ 已完成 | 6763800 | ✅ 通过（TC-FILE-E2E-01 ~ 11；e2e 11/11，单元全量 136/136；日志 `/tmp/pi-handoff-t11-e2e.log`、`/tmp/pi-handoff-t11-unit.log`） | ✅ 通过 |
-| T12 | 真实 Pi TUI e2e：在 `test/e2e/t11-file-output.e2e.test.ts` 补充 tmux 用例，覆盖 `TC-FILE-E2E-12` 写入失败时 TUI 错误通知（含路径与原因），并检查目标目录不变、不创建新会话。 | `test/e2e/t11-file-output.e2e.test.ts` | ✅ 已完成 | f51870c | ✅ 通过（TC-FILE-E2E-12；t11 e2e 12/12、定向 1/1，单元全量 136/136；日志 `/tmp/pi-handoff-t12-e2e.log`、`/tmp/pi-handoff-t12-e2e-full.log`、`/tmp/pi-handoff-t12-unit.log`） | ✅ 通过 |
-| T13 | 文档同步：更新 `.doc/feature.md`（命令语法与行为要求）、`.doc/design.md`（模块职责、接口、原子写入流程与通知）、`README.md`（`/handoff <file>` 用法、路径解析、失败行为）。 | `.doc/feature.md`、`.doc/design.md`、`README.md` | ✅ 已完成 | 6ef14c2 | ✅ 通过（文档同步完成；Prettier 检查通过；单元全量 136/136；日志 `/tmp/pi-handoff-t13-unit.log`） | ✅ 通过 |
-| T14 | 全量验证与结果回填：运行 `npm run check`（typecheck、lint、format:check、unit + e2e），确认全部通过；回填本文件所有任务/测试/验收结果与“验证与验收结果回填”汇总；确认无遗留问题。 | 测试日志、`.doc/tasks.md` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
+| T01 | 参数解析：实现 `parseHandoffFileArg(args)`——trim 首尾空白；空字符串/纯空白返回无文件；整段参数作为单个路径（保留内部空格）；不解析引号（引号按字面字符保留）。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 5b211ec | ✅ 通过（TC-FILE-ARG-01 ~ 05；5/5，单元全量 100/100；日志 `.verify/records/handoff-file/T01/unit.log`） | ✅ 通过 |
+| T02 | 路径解析：实现 `resolveHandoffFilePath(file, cwd, homeDir?)`——绝对路径原样使用；相对路径基于调用时 `<cwd>` 解析；`~` / `~/...` 展开到当前用户主目录。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 720e75e | ✅ 通过（TC-FILE-PATH-01 ~ 04；9/9，单元全量 104/104；日志 `.verify/records/handoff-file/T02/unit.log`） | ✅ 通过 |
+| T03 | 写入基础：实现 `writeHandoffSummaryFile(filePath, summary)`——`mkdirSync(..., { recursive: true })` 创建最终目标缺失父目录；以 UTF-8 将 `summary` 原样写入最终目标同目录临时文件（独占模式创建）后 `rename` 原子落位（文件不存在则创建、存在则原子替换，不残留旧内容；失败时清理临时文件并保持已有目标文件不变）；覆盖已有文件时保留旧文件权限位（`mode & 0o7777`），新建使用默认 `0o666 & ~umask`；不做 `fsync`；不裁剪、不追加末尾换行、不加标题/时间戳。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 193df14 | ✅ 通过（TC-FILE-WRITE-01 ~ 05、11、14；16/16，单元全量 111/111；日志 `.verify/records/handoff-file/T03/unit.log`） | ✅ 通过 |
+| T04 | 目标校验与错误：写入前解析并校验目标——用 `lstat` 循环跟随符号链接（含多级链路、相对链接及悬空链接，最多 40 跳，超限报循环错误）定位最终目标，符号链接本身保留；悬空链接的最终目标按“不存在则创建”处理；最终目标是目录或非普通文件时报错；解析/校验/写入/替换失败时清理临时文件且不破坏已有目标文件；错误信息按 D5 格式包含解析后的目标路径（符号链接场景另含最终目标路径）与失败原因，并向上抛出供控制器处理。 | `src/summary-file.ts`、`test/summary-file.test.ts` | ✅ 已完成 | 600cd81 | ✅ 通过（TC-FILE-WRITE-06 ~ 10、12、13；23/23，单元全量 118/118；日志 `.verify/records/handoff-file/T04/unit.log`） | ✅ 通过 |
+| T05 | 控制器参数接入与周期状态：移除“任何非空参数直接忽略”的旧行为；手动 `/handoff <file>` 按调用时 `ctx.cwd` 解析并记录路径；空闲与 streaming 均可用；`/handoff` 无参数与自动触发不记录路径；handoff 进行中重复命令被忽略且不覆盖当前路径；周期结束/重置时清空路径；内部空参数 `/handoff` 不丢失已记录路径。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | 16bf9d5 | ✅ 通过（TC-FILE-CTL-01、06 及 03~05、08、18 路径状态断言；29/29，单元全量 126/126；原 TC-CTL-18 参数断言已同步更新；日志 `.verify/records/handoff-file/T05/unit.log`） | ✅ 通过 |
+| T06 | 成功路径写入时机：在 `finalizeSuccess` 确认 summary 成功后、调用 `newSession` 前写入文件；写入成功后继续现有 transfer 与新会话创建；后续 `newSession` 取消或抛错时已写入文件保留；新会话仍收到原始 `summary_result` 并保持既有状态继承。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | eb91165 | ✅ 通过（TC-FILE-CTL-02 ~ 05、07 ~ 10、18；32/32，单元全量 129/129；日志 `.verify/records/handoff-file/T06/unit.log`） | ✅ 通过 |
+| T07 | 摘要失败不写文件：摘要未调用工具、被中止或 `stopReason: "length"` 时保持现有失败回滚流程，且不创建/不修改目标文件。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | ead9389 | ✅ 通过（TC-FILE-CTL-11 ~ 13；35/35，单元全量 132/132；日志 `.verify/records/handoff-file/T07/unit.log`） | ✅ 通过 |
+| T08 | 写入失败回滚：写入抛错时不调用 `newSession`，既有目标文件保持不变，按现有流程回滚旧会话摘要分支、追加 `pi-handoff-rollback`、恢复缓存输入到编辑器，并清理控制器状态。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | 1714e9c | ✅ 通过（TC-FILE-CTL-14；36/36，单元全量 133/133；日志 `.verify/records/handoff-file/T08/unit.log`） | ✅ 通过 |
+| T09 | 通知策略：仅当 `ctx.hasUI` 为真且写入失败时，在回滚完成后调用一次 `ctx.ui.notify` 显示错误通知，消息直接使用写入错误文本（包含解析后的目标路径与失败原因，符号链接场景另含最终目标路径）；handoff 成功不发送额外通知；非 TUI 模式不调用通知、无额外输出。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | f8e6740 | ✅ 通过（TC-FILE-CTL-15 ~ 17；39/39，单元全量 136/136；日志 `.verify/records/handoff-file/T09/unit.log`） | ✅ 通过 |
+| T10 | 既有测试更新与回归：更新原 `TC-CTL-18` 参数语义断言及受影响的既有测试（非空参数现在表示目标路径），确认既有单元/e2e 行为用例无回归。 | `test/handoff-controller.test.ts` 及受影响的既有测试 | ✅ 已完成 | f9317d3 | ✅ 通过（TC-FILE-REG-01 ~ 03；单元 136/136，既有 e2e 12 文件 22/22；日志 `.verify/records/handoff-file/T10/unit.log`、`.verify/records/handoff-file/T10/e2e.log`） | ✅ 通过 |
+| T11 | 真实 Pi RPC e2e：新增 `test/e2e/t11-file-output.e2e.test.ts`，覆盖 `TC-FILE-E2E-01` ~ `TC-FILE-E2E-11`（相对/绝对/含空格/`~` 路径、嵌套目录、覆盖、无参数与自动触发不写、streaming、写入失败回滚、摘要失败不写）。 | `test/e2e/t11-file-output.e2e.test.ts` | ✅ 已完成 | 6763800 | ✅ 通过（TC-FILE-E2E-01 ~ 11；e2e 11/11，单元全量 136/136；日志 `.verify/records/handoff-file/T11/e2e.log`、`.verify/records/handoff-file/T11/unit.log`） | ✅ 通过 |
+| T12 | 真实 Pi TUI e2e：在 `test/e2e/t11-file-output.e2e.test.ts` 补充 tmux 用例，覆盖 `TC-FILE-E2E-12` 写入失败时 TUI 错误通知（含路径与原因），并检查目标目录不变、不创建新会话。 | `test/e2e/t11-file-output.e2e.test.ts` | ✅ 已完成 | f51870c | ✅ 通过（TC-FILE-E2E-12；t11 e2e 12/12、定向 1/1，单元全量 136/136；日志 `.verify/records/handoff-file/T12/e2e-targeted.log`、`.verify/records/handoff-file/T12/e2e.log`、`.verify/records/handoff-file/T12/unit.log`） | ✅ 通过 |
+| T13 | 文档同步：更新 `.doc/feature.md`（命令语法与行为要求）、`.doc/design.md`（模块职责、接口、原子写入流程与通知）、`README.md`（`/handoff <file>` 用法、路径解析、失败行为）。 | `.doc/feature.md`、`.doc/design.md`、`README.md` | ✅ 已完成 | 6ef14c2 | ✅ 通过（文档同步完成；Prettier 检查通过；单元全量 136/136；日志 `.verify/records/handoff-file/T13/docs.log`、`.verify/records/handoff-file/T13/unit.log`） | ✅ 通过 |
+| T14 | 全量验证与结果回填：运行 `npm run check`（typecheck、lint、format:check、unit + e2e），确认全部通过；回填本文件所有任务/测试/验收结果与“验证与验收结果回填”汇总；确认无遗留问题。 | 测试日志、`.doc/tasks.md` | ✅ 已完成 | 883282f | ✅ 通过（`npm run check`：22 文件 170/170；单元 136/136，e2e 34/34；日志 `.verify/records/handoff-file/T14/check.log`、`.verify/records/handoff-file/T14/unit.log`、`.verify/records/handoff-file/T14/e2e.log`） | ✅ 通过 |
 
 ### 测试场景
 
@@ -163,27 +163,27 @@
 
 | ID | 原子验收标准 | 对应验证 | 状态 | 验收结果回填 |
 | --- | --- | --- | --- | --- |
-| AC-FILE-01 | `/handoff` 参数解析符合约定：去除首尾空白；空/纯空白等同无参数；整段参数作为单个路径（保留内部空格与引号字面量）。 | TC-FILE-ARG-01 ~ 05、TC-FILE-REG-01 | ⬜ 待验收 | 待回填 |
-| AC-FILE-02 | 路径解析支持绝对路径、相对调用时 `<cwd>` 的路径、`~` / `~/...` 展开到当前用户主目录。 | TC-FILE-PATH-01 ~ 04、TC-FILE-CTL-01 ~ 02、TC-FILE-E2E-01、03、04、05 | ⬜ 待验收 | 待回填 |
-| AC-FILE-03 | 无参数 `/handoff` 与自动触发（工具调用/用户输入）不设置、不写入任何文件，原有流程保持正常。 | TC-FILE-CTL-03 ~ 05、TC-FILE-E2E-06 ~ 07 | ⬜ 待验收 | 待回填 |
-| AC-FILE-04 | 目标不存在时创建且父目录递归创建；目标已存在时通过同目录临时文件 + `rename` 原子替换，无旧内容或临时文件残留，并保留旧文件权限位；写入内容为原始 `summary` 字符串（不裁剪、不追加/不删除末尾换行）；写入失败时旧文件保持不变。 | TC-FILE-WRITE-01 ~ 05、11、14、TC-FILE-E2E-01 ~ 05 | ⬜ 待验收 | 待回填 |
-| AC-FILE-05 | 符号链接（含多级、悬空链接）按真实目标原子写入并保留链接及指向；目录或非普通文件目标被拒绝；符号链接循环被拒绝；写入/目录/路径错误信息符合 D5 格式并包含解析后的目标路径、原因及符号链接的真实目标路径。 | TC-FILE-WRITE-06 ~ 10、12、13、TC-FILE-CTL-15 | ⬜ 待验收 | 待回填 |
-| AC-FILE-06 | 控制器仅在手动 `/handoff <file>` 时记录路径并正确解析；空闲与 streaming 均有效；handoff 进行中重复命令被忽略且不覆盖路径；周期结束/内部收尾不错误清除或复用路径。 | TC-FILE-CTL-01 ~ 06、08、18、TC-FILE-REG-01 | ⬜ 待验收 | 待回填 |
-| AC-FILE-07 | 文件写入发生在 summary 成功判定后、`newSession` 调用前；成功后新会话保持原有 `summary_result` 与状态转移；写入后 `newSession` 取消或抛错时文件保留。 | TC-FILE-CTL-07、09、10、TC-FILE-E2E-01、08 | ⬜ 待验收 | 待回填 |
-| AC-FILE-08 | 摘要未调用工具、被中止或因 `stopReason: "length"` 截断时不写文件（不创建、不覆盖），并按现有失败流程回滚旧会话。 | TC-FILE-CTL-11 ~ 13、TC-FILE-E2E-10 ~ 11 | ⬜ 待验收 | 待回填 |
-| AC-FILE-09 | 写入失败时不创建新会话，旧会话摘要分支回滚、追加回滚标记、缓存输入恢复、控制器状态清理。 | TC-FILE-CTL-14、TC-FILE-E2E-09 | ⬜ 待验收 | 待回填 |
-| AC-FILE-10 | 写入失败且 TUI 可用时，在回滚完成后显示包含目标路径与原因的错误通知（符合 D5 格式）；成功无额外通知；非 TUI 模式不输出额外通知。 | TC-FILE-CTL-15 ~ 17、TC-FILE-E2E-12 | ⬜ 待验收 | 待回填 |
-| AC-FILE-11 | 既有功能无回归；新增单元/真实 Pi e2e 测试全部通过；`npm run check`（typecheck、lint、format:check、unit + e2e）通过。 | TC-FILE-REG-01 ~ 03、T14 全量验证 | ⬜ 待验收 | 待回填 |
-| AC-FILE-12 | 文档同步完成（`feature.md`、`design.md`、`README.md`）；`/handoff-settings` 与 `handoff.json` 配置不变；无新增第三方运行时依赖。 | T13 文档检查、T14 全量验证 | ⬜ 待验收 | 待回填 |
+| AC-FILE-01 | `/handoff` 参数解析符合约定：去除首尾空白；空/纯空白等同无参数；整段参数作为单个路径（保留内部空格与引号字面量）。 | TC-FILE-ARG-01 ~ 05、TC-FILE-REG-01 | ✅ 通过 | ✅ 通过（TC-FILE-ARG-01 ~ 05、TC-FILE-REG-01） |
+| AC-FILE-02 | 路径解析支持绝对路径、相对调用时 `<cwd>` 的路径、`~` / `~/...` 展开到当前用户主目录。 | TC-FILE-PATH-01 ~ 04、TC-FILE-CTL-01 ~ 02、TC-FILE-E2E-01、03、04、05 | ✅ 通过 | ✅ 通过（TC-FILE-PATH-01 ~ 04、CTL-01 ~ 02、E2E-01/03/04/05） |
+| AC-FILE-03 | 无参数 `/handoff` 与自动触发（工具调用/用户输入）不设置、不写入任何文件，原有流程保持正常。 | TC-FILE-CTL-03 ~ 05、TC-FILE-E2E-06 ~ 07 | ✅ 通过 | ✅ 通过（TC-FILE-CTL-03 ~ 05、E2E-06 ~ 07） |
+| AC-FILE-04 | 目标不存在时创建且父目录递归创建；目标已存在时通过同目录临时文件 + `rename` 原子替换，无旧内容或临时文件残留，并保留旧文件权限位；写入内容为原始 `summary` 字符串（不裁剪、不追加/不删除末尾换行）；写入失败时旧文件保持不变。 | TC-FILE-WRITE-01 ~ 05、11、14、TC-FILE-E2E-01 ~ 05 | ✅ 通过 | ✅ 通过（TC-FILE-WRITE-01 ~ 05/11/14、E2E-01 ~ 05） |
+| AC-FILE-05 | 符号链接（含多级、悬空链接）按真实目标原子写入并保留链接及指向；目录或非普通文件目标被拒绝；符号链接循环被拒绝；写入/目录/路径错误信息符合 D5 格式并包含解析后的目标路径、原因及符号链接的真实目标路径。 | TC-FILE-WRITE-06 ~ 10、12、13、TC-FILE-CTL-15 | ✅ 通过 | ✅ 通过（TC-FILE-WRITE-06 ~ 10/12/13、CTL-15） |
+| AC-FILE-06 | 控制器仅在手动 `/handoff <file>` 时记录路径并正确解析；空闲与 streaming 均有效；handoff 进行中重复命令被忽略且不覆盖路径；周期结束/内部收尾不错误清除或复用路径。 | TC-FILE-CTL-01 ~ 06、08、18、TC-FILE-REG-01 | ✅ 通过 | ✅ 通过（TC-FILE-CTL-01 ~ 06/08/18、REG-01） |
+| AC-FILE-07 | 文件写入发生在 summary 成功判定后、`newSession` 调用前；成功后新会话保持原有 `summary_result` 与状态转移；写入后 `newSession` 取消或抛错时文件保留。 | TC-FILE-CTL-07、09、10、TC-FILE-E2E-01、08 | ✅ 通过 | ✅ 通过（TC-FILE-CTL-07/09/10、E2E-01/08） |
+| AC-FILE-08 | 摘要未调用工具、被中止或因 `stopReason: "length"` 截断时不写文件（不创建、不覆盖），并按现有失败流程回滚旧会话。 | TC-FILE-CTL-11 ~ 13、TC-FILE-E2E-10 ~ 11 | ✅ 通过 | ✅ 通过（TC-FILE-CTL-11 ~ 13、E2E-10 ~ 11） |
+| AC-FILE-09 | 写入失败时不创建新会话，旧会话摘要分支回滚、追加回滚标记、缓存输入恢复、控制器状态清理。 | TC-FILE-CTL-14、TC-FILE-E2E-09 | ✅ 通过 | ✅ 通过（TC-FILE-CTL-14、E2E-09） |
+| AC-FILE-10 | 写入失败且 TUI 可用时，在回滚完成后显示包含目标路径与原因的错误通知（符合 D5 格式）；成功无额外通知；非 TUI 模式不输出额外通知。 | TC-FILE-CTL-15 ~ 17、TC-FILE-E2E-12 | ✅ 通过 | ✅ 通过（TC-FILE-CTL-15 ~ 17、E2E-12） |
+| AC-FILE-11 | 既有功能无回归；新增单元/真实 Pi e2e 测试全部通过；`npm run check`（typecheck、lint、format:check、unit + e2e）通过。 | TC-FILE-REG-01 ~ 03、T14 全量验证 | ✅ 通过 | ✅ 通过（TC-FILE-REG-01 ~ 03；`npm run check` 22 文件 170/170） |
+| AC-FILE-12 | 文档同步完成（`feature.md`、`design.md`、`README.md`）；`/handoff-settings` 与 `handoff.json` 配置不变；无新增第三方运行时依赖。 | T13 文档检查、T14 全量验证 | ✅ 通过 | ✅ 通过（T13 文档同步；配置未变、无新增依赖） |
 
 ### 验证与验收结果回填
 
 | 项目 | 状态 | 结果回填 |
 | --- | --- | --- |
-| 总体状态 | ⬜ 待验证 | 待回填 |
-| 最新提交 | 待回填 | 待回填 |
-| 全量检查（`npm run check`） | ⬜ 待运行 | 待回填：测试文件数、用例数（单元 + e2e）、日志路径 |
-| 单元测试（`test/summary-file.test.ts`、`test/handoff-controller.test.ts` 及既有单元） | ⬜ 待运行 | 待回填：通过数/总数、日志路径 |
-| 真实 Pi e2e（`test/e2e/t11-file-output.e2e.test.ts` 及既有 e2e） | ⬜ 待运行 | 待回填：通过数/总数、日志路径 |
-| 验收汇总（`AC-FILE-01` ~ `AC-FILE-12`） | ⬜ 待验收 | 待回填：逐项结果见验收标准表 |
-| 遗留问题/备注 | 待回填 | 待回填 |
+| 总体状态 | ✅ 已验证 | 通过：T01 ~ T14 全部完成，AC-FILE-01 ~ 12 全部通过 |
+| 最新提交 | 883282f | `883282f`（lint 修正提交；本次文档回填提交随其后） |
+| 全量检查（`npm run check`） | ✅ 通过 | 22 个测试文件、170 个用例（单元 9 文件 136 用例 + 真实 Pi e2e 13 文件 34 用例）全部通过；typecheck、lint、format:check 全部通过；日志 `.verify/records/handoff-file/T14/check.log` |
+| 单元测试（`test/summary-file.test.ts`、`test/handoff-controller.test.ts` 及既有单元） | ✅ 通过 | `test:unit`：9 文件 136/136 通过；日志 `.verify/records/handoff-file/T14/unit.log`（各任务过程日志见对应任务行） |
+| 真实 Pi e2e（`test/e2e/t11-file-output.e2e.test.ts` 及既有 e2e） | ✅ 通过 | `test:e2e`：13 文件 34/34 通过（t11 新增 12 用例 + 既有 22 用例）；日志 `.verify/records/handoff-file/T14/e2e.log` |
+| 验收汇总（`AC-FILE-01` ~ `AC-FILE-12`） | ✅ 通过 | 12/12 逐项通过，结果见验收标准表 |
+| 遗留问题/备注 | 无 | 无遗留问题。全量检查首次发现 2 个 lint 错误（抛错未带 `cause`、测试未使用 `pi`），已在 `883282f` 修复并复检通过；原 `TC-CTL-18` 参数断言随 T05 同步更新以保持中间提交测试全绿，T10 完成工程清单更新与既有单元/e2e 全量回归。测试与验收日志归档于 `.verify/records/handoff-file/T01` ~ `T14`（T01 ~ T09 为最终代码定向复核日志，T10 ~ T14 为对应阶段日志）。 |

@@ -1,0 +1,13 @@
+
+> @chen_hu_hu/pi-handoff@1.1.0 test:unit
+> vitest run --exclude "test/e2e/**"
+
+
+ RUN  v4.1.12 /home/chen/project/mine/pi-handoff
+
+
+ Test Files  9 passed (9)
+      Tests  136 passed (136)
+   Start at  20:02:08
+   Duration  2.85s (transform 582ms, setup 0ms, import 9.61s, tests 377ms, environment 2ms)
+
