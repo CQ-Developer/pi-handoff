@@ -66,7 +66,7 @@
 | T08 | 写入失败回滚：写入抛错时不调用 `newSession`，既有目标文件保持不变，按现有流程回滚旧会话摘要分支、追加 `pi-handoff-rollback`、恢复缓存输入到编辑器，并清理控制器状态。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | 1714e9c | ✅ 通过（TC-FILE-CTL-14；36/36，单元全量 133/133） | ✅ 通过 |
 | T09 | 通知策略：仅当 `ctx.hasUI` 为真且写入失败时，在回滚完成后调用一次 `ctx.ui.notify` 显示错误通知，消息直接使用写入错误文本（包含解析后的目标路径与失败原因，符号链接场景另含最终目标路径）；handoff 成功不发送额外通知；非 TUI 模式不调用通知、无额外输出。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | f8e6740 | ✅ 通过（TC-FILE-CTL-15 ~ 17；39/39，单元全量 136/136） | ✅ 通过 |
 | T10 | 既有测试更新与回归：更新原 `TC-CTL-18` 参数语义断言及受影响的既有测试（非空参数现在表示目标路径），确认既有单元/e2e 行为用例无回归。 | `test/handoff-controller.test.ts` 及受影响的既有测试 | ✅ 已完成 | f9317d3 | ✅ 通过（TC-FILE-REG-01 ~ 03；单元 136/136，既有 e2e 12 文件 22/22；日志 `/tmp/pi-handoff-t10-unit.log`、`/tmp/pi-handoff-t10-e2e.log`） | ✅ 通过 |
-| T11 | 真实 Pi RPC e2e：新增 `test/e2e/t11-file-output.e2e.test.ts`，覆盖 `TC-FILE-E2E-01` ~ `TC-FILE-E2E-11`（相对/绝对/含空格/`~` 路径、嵌套目录、覆盖、无参数与自动触发不写、streaming、写入失败回滚、摘要失败不写）。 | `test/e2e/t11-file-output.e2e.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
+| T11 | 真实 Pi RPC e2e：新增 `test/e2e/t11-file-output.e2e.test.ts`，覆盖 `TC-FILE-E2E-01` ~ `TC-FILE-E2E-11`（相对/绝对/含空格/`~` 路径、嵌套目录、覆盖、无参数与自动触发不写、streaming、写入失败回滚、摘要失败不写）。 | `test/e2e/t11-file-output.e2e.test.ts` | ✅ 已完成 | 6763800 | ✅ 通过（TC-FILE-E2E-01 ~ 11；e2e 11/11，单元全量 136/136；日志 `/tmp/pi-handoff-t11-e2e.log`、`/tmp/pi-handoff-t11-unit.log`） | ✅ 通过 |
 | T12 | 真实 Pi TUI e2e：在 `test/e2e/t11-file-output.e2e.test.ts` 补充 tmux 用例，覆盖 `TC-FILE-E2E-12` 写入失败时 TUI 错误通知（含路径与原因），并检查目标目录不变、不创建新会话。 | `test/e2e/t11-file-output.e2e.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T13 | 文档同步：更新 `.doc/feature.md`（命令语法与行为要求）、`.doc/design.md`（模块职责、接口、原子写入流程与通知）、`README.md`（`/handoff <file>` 用法、路径解析、失败行为）。 | `.doc/feature.md`、`.doc/design.md`、`README.md` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T14 | 全量验证与结果回填：运行 `npm run check`（typecheck、lint、format:check、unit + e2e），确认全部通过；回填本文件所有任务/测试/验收结果与“验证与验收结果回填”汇总；确认无遗留问题。 | 测试日志、`.doc/tasks.md` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
@@ -138,17 +138,17 @@
 
 | ID | 层级 | 原子场景 | 预期结果 | 结果回填 |
 | --- | --- | --- | --- | --- |
-| TC-FILE-E2E-01 | 真实 Pi RPC | `/handoff notes/nested/handoff.md` | 嵌套父目录与文件被创建；内容与 `summary_result` 完全一致；新会话正常创建并收到原始 summary | ⬜ 待运行 |
-| TC-FILE-E2E-02 | 真实 Pi RPC | 目标文件已存在，执行 `/handoff notes/handoff.md` | 旧文件被完整覆盖为新的 `summary` 内容 | ⬜ 待运行 |
-| TC-FILE-E2E-03 | 真实 Pi RPC | `/handoff <cwd 外绝对路径>` | 文件写入指定绝对路径，内容原样 | ⬜ 待运行 |
-| TC-FILE-E2E-04 | 真实 Pi RPC | `/handoff notes dir/my hand.md` | 含空格路径被完整作为单个路径，文件写入指定位置 | ⬜ 待运行 |
-| TC-FILE-E2E-05 | 真实 Pi RPC | 自定义 `HOME` 后执行 `/handoff ~/handoffs/out.md` | 文件写入 `<HOME>/handoffs/out.md`，缺失目录自动创建 | ⬜ 待运行 |
-| TC-FILE-E2E-06 | 真实 Pi RPC | 无参数 `/handoff` | 不创建/不修改 `<cwd>` 下任何输出文件；原手动 handoff 成功完成 | ⬜ 待运行 |
-| TC-FILE-E2E-07 | 真实 Pi RPC | 阈值自动触发（工具调用或用户输入） | 不创建/不修改 `<cwd>` 下任何输出文件；原自动 handoff 成功完成 | ⬜ 待运行 |
-| TC-FILE-E2E-08 | 真实 Pi RPC | streaming 时执行 `/handoff out.md` | 当前流式回合结束后完成 summary；`out.md` 写入原始 summary；新会话正常继续 | ⬜ 待运行 |
-| TC-FILE-E2E-09 | 真实 Pi RPC | `/handoff <已存在目录>` 导致写入失败 | summary 完成后写入失败；不创建新会话；活跃分支回滚并存在 `pi-handoff-rollback`；目标目录保持原样 | ⬜ 待运行 |
-| TC-FILE-E2E-10 | 真实 Pi RPC | `/handoff absent.md` 且摘要失败（无有效 `handoff_summary`） | `absent.md` 不创建；不创建新会话；旧会话按现有失败流程回滚 | ⬜ 待运行 |
-| TC-FILE-E2E-11 | 真实 Pi RPC | 目标 `existing.md` 已有内容，执行 `/handoff existing.md` 且摘要失败 | `existing.md` 内容保持不变；不创建新会话；旧会话按现有失败流程回滚 | ⬜ 待运行 |
+| TC-FILE-E2E-01 | 真实 Pi RPC | `/handoff notes/nested/handoff.md` | 嵌套父目录与文件被创建；内容与 `summary_result` 完全一致；新会话正常创建并收到原始 summary | ✅ 通过 |
+| TC-FILE-E2E-02 | 真实 Pi RPC | 目标文件已存在，执行 `/handoff notes/handoff.md` | 旧文件被完整覆盖为新的 `summary` 内容 | ✅ 通过 |
+| TC-FILE-E2E-03 | 真实 Pi RPC | `/handoff <cwd 外绝对路径>` | 文件写入指定绝对路径，内容原样 | ✅ 通过 |
+| TC-FILE-E2E-04 | 真实 Pi RPC | `/handoff notes dir/my hand.md` | 含空格路径被完整作为单个路径，文件写入指定位置 | ✅ 通过 |
+| TC-FILE-E2E-05 | 真实 Pi RPC | 自定义 `HOME` 后执行 `/handoff ~/handoffs/out.md` | 文件写入 `<HOME>/handoffs/out.md`，缺失目录自动创建 | ✅ 通过 |
+| TC-FILE-E2E-06 | 真实 Pi RPC | 无参数 `/handoff` | 不创建/不修改 `<cwd>` 下任何输出文件；原手动 handoff 成功完成 | ✅ 通过 |
+| TC-FILE-E2E-07 | 真实 Pi RPC | 阈值自动触发（工具调用或用户输入） | 不创建/不修改 `<cwd>` 下任何输出文件；原自动 handoff 成功完成 | ✅ 通过 |
+| TC-FILE-E2E-08 | 真实 Pi RPC | streaming 时执行 `/handoff out.md` | 当前流式回合结束后完成 summary；`out.md` 写入原始 summary；新会话正常继续 | ✅ 通过 |
+| TC-FILE-E2E-09 | 真实 Pi RPC | `/handoff <已存在目录>` 导致写入失败 | summary 完成后写入失败；不创建新会话；活跃分支回滚并存在 `pi-handoff-rollback`；目标目录保持原样 | ✅ 通过 |
+| TC-FILE-E2E-10 | 真实 Pi RPC | `/handoff absent.md` 且摘要失败（无有效 `handoff_summary`） | `absent.md` 不创建；不创建新会话；旧会话按现有失败流程回滚 | ✅ 通过 |
+| TC-FILE-E2E-11 | 真实 Pi RPC | 目标 `existing.md` 已有内容，执行 `/handoff existing.md` 且摘要失败 | `existing.md` 内容保持不变；不创建新会话；旧会话按现有失败流程回滚 | ✅ 通过 |
 | TC-FILE-E2E-12 | 真实 Pi TUI（tmux） | `/handoff <已存在目录>` 导致写入失败 | TUI 显示错误通知，文本包含目标路径与失败原因；目标目录不变；不创建新会话 | ⬜ 待运行 |
 
 #### 回归与既有测试（`TC-FILE-REG`）
