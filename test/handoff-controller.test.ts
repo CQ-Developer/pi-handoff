@@ -857,7 +857,7 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
   });
 
   it("TC-FILE-CTL-08: internal empty-argument /handoff keeps the recorded path", async () => {
-    const { pi, controller, ctx, newSessionRecords } = await startDefault();
+    const { controller, ctx, newSessionRecords } = await startDefault();
     await controller.onHandoffCommand("out.md", ctx);
     await controller.onMessageEnd(summaryPromptEvent(), ctx);
     await controller.onInput(

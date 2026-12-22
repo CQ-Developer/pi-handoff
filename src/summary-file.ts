@@ -117,6 +117,6 @@ export function writeHandoffSummaryFile(filePath: string, summary: string): void
       }
     }
   } catch (error) {
-    throw new Error(formatWriteError(filePath, resolved, reasonOf(error)));
+    throw new Error(formatWriteError(filePath, resolved, reasonOf(error)), { cause: error });
   }
 }
