@@ -25,10 +25,10 @@ Support is available for local directories, Git repositories, and npm packages (
 pi install ./pi-handoff
 
 # Git repository (optionally pin a branch, tag, or commit)
-pi install git:github.com/CQ-Developer/pi-handoff@v1.2.0
+pi install git:github.com/CQ-Developer/pi-handoff@v1.2.1
 
 # npm package
-pi install npm:@chen_hu_hu/pi-handoff@1.2.0
+pi install npm:@chen_hu_hu/pi-handoff@1.2.1
 ```
 
 Try it without installing:
