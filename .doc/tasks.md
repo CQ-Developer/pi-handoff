@@ -65,7 +65,7 @@
 | T07 | 摘要失败不写文件：摘要未调用工具、被中止或 `stopReason: "length"` 时保持现有失败回滚流程，且不创建/不修改目标文件。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | ead9389 | ✅ 通过（TC-FILE-CTL-11 ~ 13；35/35，单元全量 132/132） | ✅ 通过 |
 | T08 | 写入失败回滚：写入抛错时不调用 `newSession`，既有目标文件保持不变，按现有流程回滚旧会话摘要分支、追加 `pi-handoff-rollback`、恢复缓存输入到编辑器，并清理控制器状态。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | 1714e9c | ✅ 通过（TC-FILE-CTL-14；36/36，单元全量 133/133） | ✅ 通过 |
 | T09 | 通知策略：仅当 `ctx.hasUI` 为真且写入失败时，在回滚完成后调用一次 `ctx.ui.notify` 显示错误通知，消息直接使用写入错误文本（包含解析后的目标路径与失败原因，符号链接场景另含最终目标路径）；handoff 成功不发送额外通知；非 TUI 模式不调用通知、无额外输出。 | `src/handoff-controller.ts`、`test/handoff-controller.test.ts` | ✅ 已完成 | f8e6740 | ✅ 通过（TC-FILE-CTL-15 ~ 17；39/39，单元全量 136/136） | ✅ 通过 |
-| T10 | 既有测试更新与回归：更新原 `TC-CTL-18` 参数语义断言及受影响的既有测试（非空参数现在表示目标路径），确认既有单元/e2e 行为用例无回归。 | `test/handoff-controller.test.ts` 及受影响的既有测试 | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
+| T10 | 既有测试更新与回归：更新原 `TC-CTL-18` 参数语义断言及受影响的既有测试（非空参数现在表示目标路径），确认既有单元/e2e 行为用例无回归。 | `test/handoff-controller.test.ts` 及受影响的既有测试 | ✅ 已完成 | f9317d3 | ✅ 通过（TC-FILE-REG-01 ~ 03；单元 136/136，既有 e2e 12 文件 22/22；日志 `/tmp/pi-handoff-t10-unit.log`、`/tmp/pi-handoff-t10-e2e.log`） | ✅ 通过 |
 | T11 | 真实 Pi RPC e2e：新增 `test/e2e/t11-file-output.e2e.test.ts`，覆盖 `TC-FILE-E2E-01` ~ `TC-FILE-E2E-11`（相对/绝对/含空格/`~` 路径、嵌套目录、覆盖、无参数与自动触发不写、streaming、写入失败回滚、摘要失败不写）。 | `test/e2e/t11-file-output.e2e.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T12 | 真实 Pi TUI e2e：在 `test/e2e/t11-file-output.e2e.test.ts` 补充 tmux 用例，覆盖 `TC-FILE-E2E-12` 写入失败时 TUI 错误通知（含路径与原因），并检查目标目录不变、不创建新会话。 | `test/e2e/t11-file-output.e2e.test.ts` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
 | T13 | 文档同步：更新 `.doc/feature.md`（命令语法与行为要求）、`.doc/design.md`（模块职责、接口、原子写入流程与通知）、`README.md`（`/handoff <file>` 用法、路径解析、失败行为）。 | `.doc/feature.md`、`.doc/design.md`、`README.md` | ⬜ 待开始 | 待回填 | ⬜ 待运行 | ⬜ 待验收 |
@@ -155,9 +155,9 @@
 
 | ID | 层级 | 原子场景 | 预期结果 | 结果回填 |
 | --- | --- | --- | --- | --- |
-| TC-FILE-REG-01 | 单元 | 更新原 `TC-CTL-18` 参数语义用例 | 非空参数不再被忽略，按目标路径触发 handoff；空参数行为保持原样 | ⬜ 待运行 |
-| TC-FILE-REG-02 | 单元 | 运行全部既有单元测试（config、providers、summary-tool、settings-ui、session-transfer、handoff-controller、index、engineering） | 既有功能断言全部通过（仅参数语义相关断言按新需求更新） | ⬜ 待运行 |
-| TC-FILE-REG-03 | 真实 Pi e2e | 运行全部既有真实环境 e2e（`t01` ~ `t10`、`f01` ~ `f03`） | 既有自动/手动 handoff、渲染、设置 UI、会话转移与回滚行为全部通过 | ⬜ 待运行 |
+| TC-FILE-REG-01 | 单元 | 更新原 `TC-CTL-18` 参数语义用例 | 非空参数不再被忽略，按目标路径触发 handoff；空参数行为保持原样 | ✅ 通过 |
+| TC-FILE-REG-02 | 单元 | 运行全部既有单元测试（config、providers、summary-tool、settings-ui、session-transfer、handoff-controller、index、engineering） | 既有功能断言全部通过（仅参数语义相关断言按新需求更新） | ✅ 通过 |
+| TC-FILE-REG-03 | 真实 Pi e2e | 运行全部既有真实环境 e2e（`t01` ~ `t10`、`f01` ~ `f03`） | 既有自动/手动 handoff、渲染、设置 UI、会话转移与回滚行为全部通过 | ✅ 通过 |
 
 ### 验收标准
 
