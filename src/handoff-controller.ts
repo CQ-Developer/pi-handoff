@@ -28,7 +28,7 @@ import {
   type CachedUserMessage,
 } from "./session-transfer.ts";
 import { HANDOFF_SUMMARY_TOOL_NAME } from "./summary-tool.ts";
-import { parseHandoffFileArg, resolveHandoffFilePath } from "./summary-file.ts";
+import { parseHandoffFileArg, resolveHandoffFilePath, writeHandoffSummaryFile } from "./summary-file.ts";
 
 export type HandoffState = "idle" | "summaryPending" | "summarizing" | "finalizing";
 export type PendingInternalAction = "start-idle-summary" | "finalize-success" | "finalize-failure";
@@ -274,6 +274,9 @@ export class HandoffController {
     }
 
     try {
+      if (this.pendingSummaryFilePath !== undefined) {
+        writeHandoffSummaryFile(this.pendingSummaryFilePath, summaryResult);
+      }
       const transferState = captureTransferState(this.pi, ctx);
       const parentSessionName = this.pi.getSessionName();
       const result = await completeTransferToNewSession(ctx, {

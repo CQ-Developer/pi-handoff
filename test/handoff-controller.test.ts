@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -716,7 +724,7 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     expect(pendingSummaryFilePath(controller)).toBe(join(callCwd, "notes/a.md"));
   });
 
-  it("TC-FILE-CTL-02: manual /handoff <file> while streaming steers and records the path", async () => {
+  it("TC-FILE-CTL-02: manual /handoff <file> while streaming steers and writes the target", async () => {
     const { pi, controller, ctx } = await startDefault({ idle: false });
 
     await controller.onHandoffCommand("notes/a.md", ctx);
@@ -724,6 +732,9 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     expect(controller.getState()).toBe("summaryPending");
     expect(pi.sendUserMessage).toHaveBeenCalledWith(SYSTEM_SUMMARY_PROMPT, { deliverAs: "steer" });
     expect(pendingSummaryFilePath(controller)).toBe(join(cwd, "notes/a.md"));
+
+    await finishManualSummarySuccess(controller, ctx, pi, "stream summary");
+    expect(readFileSync(join(cwd, "notes/a.md"), "utf8")).toBe("stream summary");
   });
 
   it("TC-FILE-CTL-03: no-argument /handoff records no output path", async () => {
@@ -737,6 +748,7 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     expect(newSessionRecords).toHaveLength(1);
     expect(newSessionRecords[0].sentUserMessages).toEqual(["manual summary"]);
     expect(pendingSummaryFilePath(controller)).toBeUndefined();
+    expect(readdirSync(cwd)).toEqual([]);
   });
 
   it("TC-FILE-CTL-04: automatic tool-call trigger records no output path", async () => {
@@ -749,6 +761,7 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     await finishManualSummarySuccess(controller, ctx, pi, "auto summary");
     expect(newSessionRecords).toHaveLength(1);
     expect(pendingSummaryFilePath(controller)).toBeUndefined();
+    expect(readdirSync(cwd)).toEqual([]);
   });
 
   it("TC-FILE-CTL-05: automatic user-input trigger records no output path", async () => {
@@ -772,6 +785,7 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     expect(newSessionRecords[0].sentCustomMessages).toHaveLength(1);
     expect(newSessionRecords[0].sentCustomMessages[0].message.content).toBe("trigger user input");
     expect(pendingSummaryFilePath(controller)).toBeUndefined();
+    expect(readdirSync(cwd)).toEqual([]);
   });
 
   it("TC-FILE-CTL-06: repeated commands during summaryPending/summarizing/finalizing do not replace the path", async () => {
@@ -813,6 +827,35 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     expect(pendingSummaryFilePath(finalizing.controller)).toBeUndefined();
   });
 
+  it("TC-FILE-CTL-07: writes raw summary before newSession and keeps transfer state", async () => {
+    const { pi, controller, ctx, newSessionRecords } = await startDefault();
+    const summary = "  raw summary line\n\n- tail  ";
+    const target = join(cwd, "notes", "out.md");
+    let existsBeforeNewSession = false;
+    let contentBeforeNewSession: string | undefined;
+    const originalNewSession = ctx.newSession;
+    ctx.newSession = vi.fn(async (options: any) => {
+      existsBeforeNewSession = existsSync(target);
+      if (existsBeforeNewSession) contentBeforeNewSession = readFileSync(target, "utf8");
+      return originalNewSession(options);
+    });
+
+    await controller.onHandoffCommand("notes/out.md", ctx);
+    await finishManualSummarySuccess(controller, ctx, pi, summary);
+
+    expect(existsBeforeNewSession).toBe(true);
+    expect(contentBeforeNewSession).toBe(summary);
+    expect(readFileSync(target, "utf8")).toBe(summary);
+    expect(newSessionRecords).toHaveLength(1);
+    expect(newSessionRecords[0].sentUserMessages).toEqual([summary]);
+    expect(newSessionRecords[0].customEntries[0].customType).toBe("pi-handoff-transfer");
+    expect(newSessionRecords[0].customEntries[0].data).toMatchObject({
+      model: { provider: "mock", id: "mock-model" },
+      thinkingLevel: "off",
+      activeTools: ["read"],
+    });
+  });
+
   it("TC-FILE-CTL-08: internal empty-argument /handoff keeps the recorded path", async () => {
     const { pi, controller, ctx, newSessionRecords } = await startDefault();
     await controller.onHandoffCommand("out.md", ctx);
@@ -838,6 +881,50 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     expect(newSessionRecords[0].sentUserMessages).toEqual(["summary doc"]);
     expect(newSessionRecords[0].sentCustomMessages).toHaveLength(1);
     expect(newSessionRecords[0].sentCustomMessages[0].message.content).toBe("cached during summary");
+    expect(readFileSync(join(cwd, "out.md"), "utf8")).toBe("summary doc");
+    expect(pendingSummaryFilePath(controller)).toBeUndefined();
+  });
+
+  it("TC-FILE-CTL-09: keeps the written file and rolls back when newSession is cancelled", async () => {
+    const { pi, controller, ctx, ui, newSessionRecords } = await startDefault({
+      newSessionCancelled: true,
+      invokeNewSessionCallbacks: false,
+    });
+    const target = join(cwd, "cancelled.md");
+
+    await controller.onHandoffCommand("cancelled.md", ctx);
+    await controller.onMessageEnd(summaryPromptEvent(), ctx);
+    await controller.onInput(
+      { type: "input", text: "queued during summary", source: "interactive" } as any,
+      ctx,
+    );
+    controller.onSummaryCaptured("cancelled summary");
+    await controller.onAgentSettled({ type: "agent_settled", aborted: false } as any, ctx);
+    await controller.onHandoffCommand("", ctx);
+
+    expect(readFileSync(target, "utf8")).toBe("cancelled summary");
+    expect(newSessionRecords).toHaveLength(1);
+    expect(ctx.navigateTree).toHaveBeenCalledWith("leaf-before-summary", { summarize: false });
+    expect(pi.appendEntry).toHaveBeenCalledWith(ROLLBACK_ENTRY_TYPE, {
+      preSummaryLeafId: "leaf-before-summary",
+    });
+    expect(ui.setEditorText).toHaveBeenCalledWith("queued during summary");
+    expect(controller.getState()).toBe("idle");
+    expect(pendingSummaryFilePath(controller)).toBeUndefined();
+  });
+
+  it("TC-FILE-CTL-10: keeps the written file when newSession throws", async () => {
+    const { pi, controller, ctx } = await startDefault();
+    const target = join(cwd, "throw.md");
+    ctx.newSession.mockRejectedValueOnce(new Error("switch failed"));
+
+    await controller.onHandoffCommand("throw.md", ctx);
+    await finishManualSummarySuccess(controller, ctx, pi, "thrown summary");
+
+    expect(readFileSync(target, "utf8")).toBe("thrown summary");
+    expect(ctx.navigateTree).toHaveBeenCalled();
+    expect(controller.getState()).toBe("idle");
+    expect(controller.getConfig()).toEqual({ auto: true, threshold: 0.9 });
     expect(pendingSummaryFilePath(controller)).toBeUndefined();
   });
 
@@ -846,6 +933,7 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     await success.controller.onHandoffCommand("first.md", success.ctx);
     expect(pendingSummaryFilePath(success.controller)).toBe(join(cwd, "first.md"));
     await finishManualSummarySuccess(success.controller, success.ctx, success.pi, "first");
+    expect(readFileSync(join(cwd, "first.md"), "utf8")).toBe("first");
     expect(pendingSummaryFilePath(success.controller)).toBeUndefined();
 
     await success.controller.onHandoffCommand("", success.ctx);
@@ -853,6 +941,7 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     expect(pendingSummaryFilePath(success.controller)).toBeUndefined();
     await finishManualSummarySuccess(success.controller, success.ctx, success.pi, "second");
     expect(pendingSummaryFilePath(success.controller)).toBeUndefined();
+    expect(readdirSync(cwd).sort()).toEqual(["first.md"]);
 
     const failure = await startDefault();
     await failure.controller.onHandoffCommand("bad.md", failure.ctx);
@@ -861,9 +950,20 @@ describe("file output parameter and cycle state (TC-FILE-CTL-01 ~ 06, 08, 18)", 
     await failure.controller.onHandoffCommand("", failure.ctx);
     expect(failure.controller.getState()).toBe("idle");
     expect(pendingSummaryFilePath(failure.controller)).toBeUndefined();
+    expect(existsSync(join(cwd, "bad.md"))).toBe(false);
 
     await failure.controller.onHandoffCommand("", failure.ctx);
     expect(failure.controller.getState()).toBe("summaryPending");
     expect(pendingSummaryFilePath(failure.controller)).toBeUndefined();
+    await finishManualSummarySuccess(failure.controller, failure.ctx, failure.pi, "third");
+    expect(readdirSync(cwd).sort()).toEqual(["first.md"]);
+
+    await failure.controller.onToolCall(
+      { type: "tool_call", toolName: "bash", toolCallId: "call_after_cycle" } as any,
+      failure.ctx,
+    );
+    expect(pendingSummaryFilePath(failure.controller)).toBeUndefined();
+    await finishManualSummarySuccess(failure.controller, failure.ctx, failure.pi, "fourth");
+    expect(readdirSync(cwd).sort()).toEqual(["first.md"]);
   });
 });
