@@ -10,14 +10,27 @@ import {
   type E2EEnvironment,
 } from "./helpers.ts";
 import { PiRpcProcess } from "./rpc.ts";
+import {
+  hasTmux,
+  startTmuxSession,
+  tmuxKillServer,
+  tmuxSendKeys,
+  tmuxSendText,
+  waitForPane,
+} from "./tmux.ts";
 
 let env: E2EEnvironment | undefined;
 let rpc: PiRpcProcess | undefined;
+let tmuxSocket: string | undefined;
 
 afterEach(async () => {
   if (rpc) {
     await rpc.stop();
     rpc = undefined;
+  }
+  if (tmuxSocket) {
+    tmuxKillServer(tmuxSocket);
+    tmuxSocket = undefined;
   }
   env?.cleanup();
   env = undefined;
@@ -319,5 +332,92 @@ describe("T11 real Pi RPC file output e2e", () => {
     expect(readFileSync(join(env.cwd, "existing.md"), "utf8")).toBe("original content");
     const { newFile } = findNewSession(env.agentDir);
     expect(newFile).toBeUndefined();
+  });
+
+  it("TC-FILE-E2E-12: TUI shows write failure notification with path and reason", async () => {
+    expect(hasTmux()).toBe(true);
+    env = await createE2EEnvironment({
+      contextWindow: 1000,
+      setupCwd: (cwd) => {
+        mkdirSync(join(cwd, "target-dir"), { recursive: true });
+        writeFileSync(join(cwd, "target-dir", "keep.txt"), "keep", "utf8");
+      },
+    });
+    const targetDir = join(env.cwd, "target-dir");
+    env.server.enqueue(
+      {
+        text: "initial tui reply",
+        usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 },
+      },
+      { toolCalls: [{ name: "handoff_summary", arguments: { summary: "TUI FAILURE SUMMARY" } }] },
+    );
+
+    tmuxSocket = `pi-handoff-t11-${process.pid}-${Date.now()}`;
+    const name = "file-failure";
+    startTmuxSession({
+      socket: tmuxSocket,
+      name,
+      cwd: env.cwd,
+      env: { ...env.env, TERM: "xterm-256color" },
+      width: 200,
+      height: 50,
+      command: [
+        "pi",
+        "--provider",
+        "mock",
+        "--model",
+        "mock-model",
+        "--agent-dir",
+        env.agentDir,
+        "--no-extensions",
+        "--extension",
+        SOURCE_EXTENSION,
+        "--no-context-files",
+        "--no-skills",
+        "--no-prompt-templates",
+        "--no-themes",
+        "--no-mcp",
+        "--offline",
+        "--thinking",
+        "off",
+        "--tui-mode",
+        "regular",
+      ],
+    });
+
+    await waitForPane(
+      tmuxSocket,
+      name,
+      (pane) => pane.includes("mock-model") || pane.includes("π"),
+      "Pi TUI startup",
+    );
+    tmuxSendText(tmuxSocket, name, "Start TUI task");
+    tmuxSendKeys(tmuxSocket, name, "Enter");
+    await waitForRequests(env, 1);
+    await waitForPane(tmuxSocket, name, (pane) => pane.includes("initial tui reply"), "initial TUI reply");
+    await sleep(200);
+
+    tmuxSendText(tmuxSocket, name, "/handoff target-dir");
+    tmuxSendKeys(tmuxSocket, name, "Enter");
+    await waitForRequests(env, 2);
+    const pane = await waitForPane(
+      tmuxSocket,
+      name,
+      (text) =>
+        text.includes("Failed to write handoff summary to") &&
+        text.includes(targetDir) &&
+        text.includes("target is a directory"),
+      "TUI write failure notification",
+    );
+    expect(pane).toContain(`Failed to write handoff summary to "${targetDir}": target is a directory`);
+    expect(env.server.requests).toHaveLength(2);
+    expect(readdirSync(targetDir)).toEqual(["keep.txt"]);
+    expect(readFileSync(join(targetDir, "keep.txt"), "utf8")).toBe("keep");
+    const { newFile, oldFile } = findNewSession(env.agentDir);
+    expect(newFile).toBeUndefined();
+    expect(oldFile).toBeTruthy();
+    expect(
+      oldFile!.entries.some((entry) => entry.type === "custom" && entry.customType === "pi-handoff-rollback"),
+    ).toBe(true);
   });
 });
